@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 
 const STORAGE_KEY = "dsa404_conferbot_position";
-const BUTTON_SIZE = 68; // Increased high-definition launcher size
+const BUTTON_SIZE = 68; // High-definition 68px launcher
 const PADDING = 14;
 
 export function ConferbotDraggableWidget() {
@@ -58,25 +58,41 @@ export function ConferbotDraggableWidget() {
     }
   }, []);
 
-  // ── Initialize Position on Mount ──
+  // ── Inject Conferbot Script Dynamically in useEffect (No React 19 Script warning) ──
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (document.getElementById("conferbot-js")) return;
 
-    let initX = window.innerWidth - BUTTON_SIZE - 26;
-    let initY = window.innerHeight - BUTTON_SIZE - 20;
+    const js = document.createElement("script");
+    js.id = "conferbot-js";
+    js.async = true;
+    js.src = "https://cdn.conferbot.com/dist/v1/widget.min.js";
+    js.charset = "UTF-8";
+    js.onload = function () {
+      try {
+        if ((window as any).ConferbotWidget) {
+          (window as any).ConferbotWidget("6ad3484595ebb65f7c274902", "live_chat");
+        }
+      } catch (e) {
+        console.warn("[Conferbot] init error:", e);
+      }
+    };
+    document.head.appendChild(js);
+  }, []);
+
+  // ── Initialize Position from localStorage AFTER Mount (Prevents SSR Hydration Mismatch) ──
+  useEffect(() => {
+    if (typeof window === "undefined") return;
 
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (typeof parsed.x === "number" && typeof parsed.y === "number") {
-          initX = parsed.x;
-          initY = parsed.y;
+          applyCoordinates(parsed.x, parsed.y);
         }
       }
     } catch (_) {}
-
-    applyCoordinates(initX, initY);
 
     const handleResize = () => {
       if (currentPosRef.current) {
@@ -387,36 +403,50 @@ export function ConferbotDraggableWidget() {
     };
   }, [applyCoordinates]);
 
-  // Compute position coordinates for immediate placeholder
-  const currentLeft = position?.x ?? (typeof window !== "undefined" ? window.innerWidth - BUTTON_SIZE - 26 : 0);
-  const currentTop = position?.y ?? (typeof window !== "undefined" ? window.innerHeight - BUTTON_SIZE - 20 : 0);
+  // ── Symmetrical Styling for SSR & Initial Hydration (Zero Mismatch) ──
+  // Both server and client render right: 26px, bottom: 20px by default until mounted and dragged
+  const placeholderStyle: React.CSSProperties = position
+    ? {
+        position: "fixed",
+        left: `${position.x}px`,
+        top: `${position.y}px`,
+        width: `${BUTTON_SIZE}px`,
+        height: `${BUTTON_SIZE}px`,
+        zIndex: 99999998,
+        cursor: isDragging ? "grabbing" : "grab",
+        touchAction: "none",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+      }
+    : {
+        position: "fixed",
+        right: "26px",
+        bottom: "20px",
+        width: `${BUTTON_SIZE}px`,
+        height: `${BUTTON_SIZE}px`,
+        zIndex: 99999998,
+        cursor: isDragging ? "grabbing" : "grab",
+        touchAction: "none",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+      };
 
   return (
     <>
-      {/* ── Instant Pre-Rendered Launcher (Zero-Millisecond Loading Delay) ── */}
+      {/* ── Instant Pre-Rendered Launcher (Zero-Millisecond Loading Delay, Zero Hydration Mismatch) ── */}
       {!isConferbotReady && (
         <div
           ref={placeholderRef}
           role="button"
           tabIndex={0}
           aria-label="Open DSA404 AI Assistant"
+          suppressHydrationWarning
           onClick={handlePlaceholderClick}
           onPointerDown={handlePlaceholderPointerDown}
           onPointerMove={handlePlaceholderPointerMove}
           onPointerUp={handlePlaceholderPointerUp}
           onPointerCancel={handlePlaceholderPointerUp}
-          style={{
-            position: "fixed",
-            left: `${currentLeft}px`,
-            top: `${currentTop}px`,
-            width: `${BUTTON_SIZE}px`,
-            height: `${BUTTON_SIZE}px`,
-            zIndex: 99999998,
-            cursor: isDragging ? "grabbing" : "grab",
-            touchAction: "none",
-            userSelect: "none",
-            WebkitUserSelect: "none",
-          }}
+          style={placeholderStyle}
           className={`flex items-center justify-center rounded-full bg-gradient-to-tr from-indigo-600 via-blue-600 to-indigo-500 text-white shadow-[0_12px_32px_-4px_rgba(79,70,229,0.55),0_0_0_2px_rgba(255,255,255,0.3)] transition-transform duration-200 active:scale-105 hover:scale-105 ${
             isDragging ? "scale-110 shadow-2xl" : ""
           }`}

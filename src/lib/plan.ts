@@ -237,10 +237,9 @@ export function seedDays(startDate = START_DATE, sheetId = "core404"): Day[] {
  }
  });
 
- const placeholder: Day[] = contentDays.map((c) => ({ ...c, dayNumber: 0, date: startDate }));
- const interleaved = interleaveWeeklyRevision(placeholder, startDate, 0);
- const days: Day[] = interleaved.map((d, i) => ({
- ...d,
+ // Build flat content days — renumber() handles strict Sunday revision interleaving.
+ const days: Day[] = contentDays.map((c, i) => ({
+ ...c,
  dayNumber: i + 1,
  date: addDays(startDate, i),
  }));
@@ -261,34 +260,35 @@ export function renumber(
   offset = 0,
   isPaused = false,
 ): Day[] {
-  // First, dynamically evaluate revision days based on preceding active content.
-  let recentActiveCount = 0;
-  const dynamicallySkippedDays = days.map((d) => {
-    if (d.isRevisionDay) {
-      const shouldSkip = recentActiveCount === 0;
-      recentActiveCount = 0; // reset for the next block
-      return {
-        ...d,
-        skipped: shouldSkip,
-        status: shouldSkip ? ('skipped' as const) : d.status === 'skipped' ? ('pending' as const) : d.status
-      };
-    } else {
-      if (!d.skipped) recentActiveCount++;
-      return d;
-    }
-  });
+  // 1. Separate skipped days from non-skipped days
+  let skippedSeq = 0;
+  const skippedDays: Day[] = [];
+  const nonSkippedDays: Day[] = [];
 
+  for (const d of days) {
+    if (d.skipped) {
+      skippedSeq += 1;
+      skippedDays.push({
+        ...d,
+        dayNumber: -skippedSeq,
+        date: addDays("2000-01-01", skippedSeq),
+        status: "skipped",
+      });
+    } else {
+      nonSkippedDays.push(d);
+    }
+  }
+
+  if (nonSkippedDays.length === 0) {
+    return skippedDays;
+  }
+
+  // 2. If paused, preserve all existing dates and freeze active day numbering
   if (isPaused) {
     let seq = 0;
-    let skippedSeq = 0;
     let currentWeekDayNumbers: number[] = [];
-    return dynamicallySkippedDays.map((d) => {
-      if (d.skipped) {
-        skippedSeq += 1;
-        return { ...d, dayNumber: -skippedSeq, date: addDays("2000-01-01", skippedSeq) };
-      }
+    const active = nonSkippedDays.map((d) => {
       seq += 1;
-      
       const out = { ...d, dayNumber: seq };
       if (out.isRevisionDay) {
         out.revisionDayNumbers = currentWeekDayNumbers;
@@ -298,35 +298,30 @@ export function renumber(
       }
       return out;
     });
+    return [...active, ...skippedDays];
   }
 
-  const firstActive = dynamicallySkippedDays.find((d) => !d.skipped);
-  if (!firstActive) {
-    let skippedSeq = 0;
-    return dynamicallySkippedDays.map((d) => {
-      skippedSeq += 1;
-        return { ...d, dayNumber: -skippedSeq, date: addDays("2000-01-01", skippedSeq) };
-    });
-  }
+  // 3. Keep completed days in the past locked in history exactly as they were
+  const firstIncompleteIdx = nonSkippedDays.findIndex(
+    (d) => !isDayComplete(d) && d.status !== "completed",
+  );
 
-  const baseDate = addDays(startDate, offset);
+  const completedPast =
+    firstIncompleteIdx === -1
+      ? nonSkippedDays
+      : nonSkippedDays.slice(0, firstIncompleteIdx);
 
+  const uncompletedTail =
+    firstIncompleteIdx === -1
+      ? []
+      : nonSkippedDays.slice(firstIncompleteIdx);
+
+  // Number completed days sequentially 1..K and track current week's study days
   let seq = 0;
-  let skippedSeq = 0;
-  let calOffset = 0;
   let currentWeekDayNumbers: number[] = [];
-
-  return dynamicallySkippedDays.map((d) => {
-    if (d.skipped) {
-      skippedSeq += 1;
-        return { ...d, dayNumber: -skippedSeq, date: addDays("2000-01-01", skippedSeq) };
-    }
-
+  const processedCompleted = completedPast.map((d) => {
     seq += 1;
-    const calDate = addDays(baseDate, calOffset);
-    calOffset += 1;
-
-    const out = { ...d, dayNumber: seq, date: calDate };
+    const out = { ...d, dayNumber: seq };
     if (out.isRevisionDay) {
       out.revisionDayNumbers = currentWeekDayNumbers;
       currentWeekDayNumbers = [];
@@ -335,6 +330,107 @@ export function renumber(
     }
     return out;
   });
+
+  if (uncompletedTail.length === 0) {
+    return [...processedCompleted, ...skippedDays];
+  }
+
+  // 4. For the uncompleted tail:
+  // Separate pure content study days (including on-demand revision days with problems)
+  // from weekly Sunday revision days.
+  const tailContentDays = uncompletedTail.filter((d) => !d.isRevisionDay);
+  const existingRevisionDays = uncompletedTail.filter((d) => d.isRevisionDay);
+
+  // Starting calendar date for the uncompleted tail:
+  const baseDate = addDays(startDate, offset);
+  let calDate =
+    completedPast.length > 0
+      ? addDays(completedPast[completedPast.length - 1].date, 1)
+      : baseDate;
+
+  if (calDate < baseDate) {
+    calDate = baseDate;
+  }
+
+  const alignedTail: Day[] = [];
+  let contentIdx = 0;
+  let revIdx = 0;
+
+  while (contentIdx < tailContentDays.length) {
+    const dow = new Date(`${calDate}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+
+    if (dow === 0) {
+      // Calendar Sunday: Strictly reserved for Weekly Revision Day!
+      if (currentWeekDayNumbers.length > 0) {
+        seq += 1;
+        const revTemplate = existingRevisionDays[revIdx];
+        revIdx += 1;
+        alignedTail.push({
+          ...(revTemplate || {
+            id: `revision-week-${Math.ceil(seq / 7)}-${Date.now()}`,
+            section: "Revision",
+            topic: "Weekly Revision",
+            subtopics: [],
+            problems: [],
+            checklist: newChecklist(),
+            notes: "",
+            revisionNotes: "",
+          }),
+          dayNumber: seq,
+          date: calDate,
+          isRevisionDay: true,
+          revisionDayNumbers: [...currentWeekDayNumbers],
+          status: "pending",
+          skipped: false,
+        });
+        currentWeekDayNumbers = [];
+      }
+    } else {
+      // Monday through Saturday: Place the next active content day!
+      const c = tailContentDays[contentIdx];
+      contentIdx += 1;
+      seq += 1;
+      alignedTail.push({
+        ...c,
+        dayNumber: seq,
+        date: calDate,
+        isRevisionDay: false,
+      });
+      currentWeekDayNumbers.push(seq);
+    }
+
+    calDate = addDays(calDate, 1);
+  }
+
+  // Final Sunday revision check for trailing content
+  if (currentWeekDayNumbers.length > 0) {
+    let finalSunday = calDate;
+    while (new Date(`${finalSunday}T00:00:00Z`).getUTCDay() !== 0) {
+      finalSunday = addDays(finalSunday, 1);
+    }
+    seq += 1;
+    const revTemplate = existingRevisionDays[revIdx];
+    alignedTail.push({
+      ...(revTemplate || {
+        id: `revision-week-${Math.ceil(seq / 7)}-${Date.now()}`,
+        section: "Revision",
+        topic: "Weekly Revision",
+        subtopics: [],
+        problems: [],
+        checklist: newChecklist(),
+        notes: "",
+        revisionNotes: "",
+      }),
+      dayNumber: seq,
+      date: finalSunday,
+      isRevisionDay: true,
+      revisionDayNumbers: [...currentWeekDayNumbers],
+      status: "pending",
+      skipped: false,
+    });
+  }
+
+  return [...processedCompleted, ...alignedTail, ...skippedDays];
 }
 
 /**
@@ -1173,14 +1269,10 @@ export function rebalanceRemaining(
  rebuilt[0] = { ...rebuilt[0], problems: [...carriedDone, ...rebuilt[0].problems] };
  }
 
- // Re-interleave Sunday Weekly Revision days into the freshly rebuilt tail,
- // continuing the same Mon–Sat rhythm from wherever `keep`'s active days
- // left off (skipped days don't consume a calendar slot, so they're
- // excluded from the count).
- const startPosition = keep.filter((d) => !d.skipped).length;
- const interleaved = interleaveWeeklyRevision(rebuilt, startDate, startPosition);
-
- return renumber([...keep, ...skippedRest, ...interleaved], startDate, offset);
+ // renumber() now handles strict Sunday Weekly Revision interleaving,
+ // so we pass the rebuilt content days directly — no need for the old
+ // position-based interleaveWeeklyRevision here.
+ return renumber([...keep, ...skippedRest, ...rebuilt], startDate, offset);
 }
 
 /* ------------------------------------------------------------------ */

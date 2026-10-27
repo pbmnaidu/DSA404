@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import * as db from "@/lib/db";
+import { saveSettings } from "@/lib/settings";
 import {
  addDays,
  deriveStatus,
@@ -22,6 +23,7 @@ import {
  type DailyCounts,
 } from "@/lib/plan";
 import type { Day } from "@/lib/types";
+import { getProblemSolvingInactivity } from "@/lib/userActivity";
 
 interface PlanCtx {
  days: Day[];
@@ -95,11 +97,16 @@ export function PlanProvider({
  const { days: d, meta, sheetId } = await db.loadPlan(userId);
  const sDate = meta.startDate || (d[0]?.date) || startDateRef.current || START_DATE;
 
- // Auto-heal missing or invalid dates: only trigger if dates are truly missing or unparseable
+ // Auto-heal missing or invalid dates or misaligned Sundays/weekdays
  const hasInvalidDates = d.some((day) => !day.date || isNaN(new Date(`${day.date}T00:00:00Z`).getTime()));
+ const hasMisalignedSundays = d.some((day) => {
+ if (day.skipped) return false;
+ const dow = new Date(`${day.date}T00:00:00Z`).getUTCDay();
+ return (day.isRevisionDay && dow !== 0) || (!day.isRevisionDay && dow === 0);
+ });
 
- if (hasInvalidDates) {
- console.warn("[usePlan] Missing or invalid dates detected in plan schedule. Auto-healing plan dates...");
+ if (hasInvalidDates || hasMisalignedSundays) {
+ console.warn("[usePlan] Missing dates or misaligned Sundays detected in plan schedule. Auto-healing plan dates...");
  const healed = renumber(d, sDate, 0, paused);
  setDays(healed);
  if (userId) {
@@ -446,21 +453,21 @@ export function PlanProvider({
 
  const skipSection = useCallback(
  async (section: string, skip: boolean) => {
- const sectionDayNumbers = days
+ const sectionDayIds = days
  .filter((d) =>
  d.section === section &&
  (skip ? !d.skipped && deriveStatus(d) !== "completed" : d.skipped),
  )
- .map((d) => d.dayNumber);
+ .map((d) => d.id);
 
- if (sectionDayNumbers.length === 0) {
+ if (sectionDayIds.length === 0) {
  toast.error(
  skip ? "No pending days in this section to skip." : "No skipped days in this section to restore.",
  );
  return;
  }
 
- const next = setSkipped(days, sectionDayNumbers, skip, startDate, paused);
+ const next = setSkippedById(days, sectionDayIds, skip, startDate, paused);
  await commitSequence(
  next,
  skip ? "skip_section" : "unskip_section",
@@ -536,19 +543,20 @@ export function PlanProvider({
  async (afterDayNumber: number) => {
  const idx = days.findIndex((d) => d.dayNumber === afterDayNumber);
  if (idx === -1) return;
+ const activePast = days.slice(0, idx + 1).filter((d) => !d.skipped && d.status !== "skipped");
  const completedSections = Array.from(
  new Set(
- days
- .slice(0, idx + 1)
+ activePast
  .filter((d) => d.problems.some((p) => p.done))
  .map((d) => d.section),
  ),
  );
- const pool = days.slice(0, idx + 1);
+ const pool = activePast;
  const picks = completedSections.flatMap((section) => {
  const problems = pool
  .filter((d) => d.section === section)
  .flatMap((d) => d.problems)
+ .filter((p) => p.done)
  .sort((a, b) => Number(b.isHard) - Number(a.isHard));
  // Deduplicate by name (a problem may appear on multiple days after borrow/delete cascades)
  const seen = new Set<string>();
@@ -587,25 +595,30 @@ export function PlanProvider({
  [days, commitSequence, startDate],
  );
 
- // A10: auto-detect a missed week on load.
+ // Auto-pause detection: If user has not solved any problem for more than straight 4 days, auto-pause plan.
  useEffect(() => {
- if (loading || paused || checkedGap.current || days.length === 0) return;
+ if (loading || paused || checkedGap.current || days.length === 0 || !userId) return;
  checkedGap.current = true;
- const today = todayIso();
- const past = days.filter((d) => d.date < today);
- const pending = past.filter((d) => !isDayComplete(d) && d.status !== "revision" && !d.skipped);
- let streak = 0;
- for (let i = past.length - 1; i >= 0; i--) {
- if (!isDayComplete(past[i]) && past[i].status !== "revision" && !past[i].skipped) streak += 1;
- else if (past[i].skipped) continue;
- else break;
+
+ const { daysInactive, shouldAutoPause, lastSolvedDate, firstOpenDay } = getProblemSolvingInactivity(
+ days,
+ startDate,
+ );
+
+ if (shouldAutoPause) {
+ console.log(`[usePlan] Auto-pausing plan: ${daysInactive} straight days without problem solves.`);
+ const pauseAnchor = lastSolvedDate || firstOpenDay?.date || todayIso();
+ void saveSettings(userId, {
+ paused: true,
+ pausedFrom: pauseAnchor,
+ }).then(() => {
+ toast.warning("Preparation Auto-Paused", {
+ description: `No problems solved for ${daysInactive} straight days. Plan paused at Day ${firstOpenDay?.dayNumber ?? 1} to protect your schedule and streak.`,
+ duration: 9000,
+ });
+ }).catch((e: unknown) => console.warn("Failed to auto-pause settings:", e));
  }
- const alreadyHasRecent =
- days[past.length]?.status === "revision" || past[past.length - 1]?.status === "revision";
- if ((streak >= 7 || pending.length >= 7) && past.length > 0 && !alreadyHasRecent) {
- void insertRevisionDay(past[past.length - 1].dayNumber);
- }
- }, [loading, paused, days, insertRevisionDay]);
+ }, [loading, paused, days, startDate, userId]);
 
  /**
  * Upgrade 5: the user changed how many problems they want per day.
@@ -650,7 +663,8 @@ export function PlanProvider({
  const gap = byDays !== undefined ? byDays : Math.max(0, diffDays(first.date, today));
  if (gap === 0) return days[days.length - 1]?.date ?? first.date;
 
- const next = shiftFrom(days, first.dayNumber, gap);
+ const shifted = shiftFrom(days, first.dayNumber, gap);
+ const next = renumber(shifted, startDate, planOffset(shifted, startDate), false);
  setDays(next);
  const finish = next[next.length - 1]?.date ?? today;
  try {

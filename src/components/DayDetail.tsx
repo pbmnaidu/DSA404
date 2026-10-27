@@ -527,7 +527,7 @@ export function DayDetail({
  ) : (
  <>
  <p className="text-sm text-foreground bg-muted border border-border p-4 rounded-lg text-primary">
- Sunday is set aside for revision — revisit this week's topics and re-solve the problems from scratch to lock in the patterns.
+ This is your Weekly Revision Day — revisit this week's topics and re-solve the problems from scratch to lock in the patterns.
  </p>
  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
  {day.revisionDayNumbers.map((n) => {
