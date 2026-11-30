@@ -340,7 +340,7 @@ export function AuthPageContent() {
     ) : null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
+    <main className="auth-scene relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
       <div className="w-full max-w-md">
         <Link
           href="/"
@@ -351,10 +351,10 @@ export function AuthPageContent() {
           </svg>
           Back to home
         </Link>
-        <Card className="w-full max-w-md border-border bg-card shadow-sm">
+        <Card className="glass-light w-full max-w-md rounded-[28px] border-white/90">
           <CardHeader className="text-center pb-4">
             <div className="flex items-center justify-center gap-2 mb-1">
-              <div className="size-8 rounded-full overflow-hidden shrink-0">
+              <div className="glass-icon-tile size-10 rounded-2xl overflow-hidden shrink-0">
                 <DSA404Logo size={32} />
               </div>
               <span className="font-display font-black tracking-tight text-xl leading-none select-none text-foreground">
@@ -505,7 +505,7 @@ export function AuthPageContent() {
               </TabsContent>
 
               <TabsContent value="google" className="pt-2 space-y-4">
-                <div className="rounded-lg border border-border bg-muted p-3.5 text-left space-y-1">
+                <div className="surface-raised rounded-2xl p-3.5 text-left space-y-1">
                   <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                     <Sparkles className="size-3.5 text-primary" /> 1-Click Instant Sign In
                   </p>

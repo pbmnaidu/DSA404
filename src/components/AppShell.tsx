@@ -149,7 +149,7 @@ function DesktopSidebar({
     onMouseEnter={() => setIsHovered(true)}
     onMouseLeave={() => setIsHovered(false)}
   >
- <div className="flex flex-col flex-1 bg-sidebar border-r border-sidebar-border overflow-hidden h-full">
+ <div className="app-shell-sidebar flex flex-col flex-1 overflow-hidden h-full">
 
  {/* Brand header */}
  <div className="flex items-center h-14 px-3 border-b border-sidebar-border shrink-0">
@@ -354,7 +354,7 @@ function MobileDrawer({
  aria-label="Navigation drawer"
  className={cn(
  "fixed top-0 left-0 z-50 h-full w-[300px] flex flex-col",
- "bg-card border-r border-border shadow-sm",
+ "glass-light border-r border-white/90 shadow-[0_24px_60px_rgba(20,51,196,.2)]",
  "transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:hidden",
  open ? "translate-x-0" : "-translate-x-full",
  )}
@@ -662,7 +662,7 @@ export function AppShell({ email, children }: { email: string; children: React.R
  >
 
  {/* Mobile top header */}
- <header className="sticky top-0 z-30 border-b border-border bg-background md:hidden">
+ <header className="app-shell-mobile-header sticky top-0 z-30 border-b md:hidden">
  <div className="flex items-center gap-2.5 px-4 h-14">
  {/* Menu button */}
  <button
@@ -754,7 +754,7 @@ export function AppShell({ email, children }: { email: string; children: React.R
  </header>
 
  {/* Desktop context header */}
- <div className="hidden md:flex sticky top-0 z-20 items-center gap-3 border-b border-border bg-background px-6 h-14">
+ <div className="app-shell-context hidden md:flex sticky top-0 z-20 items-center gap-3 border-b px-6 h-14">
  {/* Page context */}
  <div className="flex items-center gap-2 min-w-0">
  <activeNav.icon className="size-4 text-primary shrink-0" aria-hidden="true" />

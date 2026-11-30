@@ -51,7 +51,7 @@ const antiFoucScript = `
     // Support dark mode by default if no saved mode is found
     var savedMode = localStorage.getItem('dsa-theme-mode');
     var isDark = savedMode === null ? true : savedMode === 'dark';
-    var themeColor = isDark ? '#101623' : '#FAF9F6';
+    var themeColor = '#1433C4';
     
     var metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', themeColor);
@@ -115,9 +115,12 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth">
       <head>
         {/* PWA Title Bar & Auxiliary Wizard Window Colors */}
-        <meta name="theme-color" content="#FAF9F6" />
-        <meta name="msapplication-navbutton-color" content="#FAF9F6" />
+        <meta name="theme-color" content="#1433C4" />
+        <meta name="msapplication-navbutton-color" content="#1433C4" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet" />
         {/* Preconnect & Preload for Ultra-Fast Conferbot Delivery */}
         <link rel="preconnect" href="https://cdn.conferbot.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://cdn.conferbot.com" />
