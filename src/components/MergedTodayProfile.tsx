@@ -62,6 +62,7 @@ import {
  Target,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { StudyTimeTracker } from "@/components/StudyTimeTracker";
 
 // ── Platform Metadata ────────────────────────────────────────────────────────
 const PLATFORMS: {
@@ -257,7 +258,7 @@ function MissionWelcomeMascot({ name, streakCount }: { name: string; streakCount
 
 export function MergedTodayProfile() {
  const { user } = useAuth();
- const { days, loading, shiftSchedule, startDate, changeStartDate } = usePlan();
+ const { days, loading, shiftSchedule, startDate, changeStartDate, userId, activeSheet } = usePlan();
  const { settings, update: updateSettings } = useSettings();
  const { completed: pbCompleted, submissions } = useProblemCompletions();
  const [resumingPlan, setResumingPlan] = useState(false);
@@ -795,6 +796,8 @@ export function MergedTodayProfile() {
  </div>
  </div>
 </header>
+
+ <StudyTimeTracker userId={userId} sheetId={activeSheet} topic={displayedDay?.section} compact />
 
  
  {/* ── WORKSPACE SPLIT ── */}

@@ -2,6 +2,7 @@ import { addDays, seedDays, todayIso } from "./plan";
 import type { Day } from "./types";
 import type { PlanMeta, UserProfile, CodeSubmission, ScheduleEventRow } from "./db";
 import type { UserSettings } from "./settings";
+import type { StudySession } from "./types";
 import { DEFAULT_SETTINGS } from "./settings";
 
 export const GUEST_USER_ID = "guest_3star_coder";
@@ -14,7 +15,33 @@ export const GUEST_STORAGE_KEYS = {
  SUBMISSIONS: "dsa404_guest_submissions_v2",
  COMPLETIONS: "dsa404_guest_completions_v2",
  GUIDES_VISIBLE: "dsa404_guest_guides_visible_v2",
+  STUDY_SESSIONS: "dsa404_guest_study_sessions_v1",
+  SHEET_PLANS: "dsa404_guest_sheet_plans_v1",
 };
+
+export function getGuestStudySessions(): StudySession[] {
+  if (typeof window === "undefined") return [];
+  try { return JSON.parse(localStorage.getItem(GUEST_STORAGE_KEYS.STUDY_SESSIONS) || "[]"); } catch { return []; }
+}
+
+export function saveGuestStudySession(session: StudySession): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(GUEST_STORAGE_KEYS.STUDY_SESSIONS, JSON.stringify([...getGuestStudySessions(), session]));
+}
+
+export function getGuestSheetPlan(sheetId: string): Day[] | null {
+  if (typeof window === "undefined") return null;
+  try { return JSON.parse(localStorage.getItem(GUEST_STORAGE_KEYS.SHEET_PLANS) || "{}")[sheetId] || null; } catch { return null; }
+}
+
+export function saveGuestSheetPlan(sheetId: string, days: Day[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    const plans = JSON.parse(localStorage.getItem(GUEST_STORAGE_KEYS.SHEET_PLANS) || "{}");
+    plans[sheetId] = days;
+    localStorage.setItem(GUEST_STORAGE_KEYS.SHEET_PLANS, JSON.stringify(plans));
+  } catch {}
+}
 
 /** Check if current browser session is running in Guest / Demo mode. */
 export function isGuestMode(): boolean {

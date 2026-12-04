@@ -90,6 +90,15 @@ export interface Day {
 // practice-problems.ts) changes shape or content in a way that requires every
 // user's stored plan to be regenerated. See `loadPlan` in db.ts, which
 // auto-reseeds any plan whose stored schemaVersion is behind this one.
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
+
+export interface StudySession {
+ id: string;
+ minutes: number;
+ startedAt: string;
+ topic?: string | null;
+ patternId?: string | null;
+ sheetId?: string | null;
+}
 
 export const weekNumber = (dayNumber: number) => Math.ceil(dayNumber / 7);

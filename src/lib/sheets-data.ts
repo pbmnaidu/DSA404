@@ -1,6 +1,7 @@
 // Master Curated Sheets Database
 import type { Difficulty } from "./types";
 import { CORE_SECTIONS, type CoreSection, type MasterProblem } from "./master-problems";
+import { CORE404_ROADMAP } from "./core404-roadmap";
 
 export interface SheetMeta {
   id: string;
@@ -33708,11 +33709,78 @@ export function getSheetMeta(sheetId = "core404"): SheetMeta {
 }
 
 export function getSectionsForSheet(sheetId = "core404"): CoreSection[] {
-  return SHEET_SECTIONS_MAP[sheetId] || CORE_SECTIONS;
+  return getCanonicalSectionsForSheet(sheetId);
 }
 
 export function getProblemsForSheet(sheetId = "core404"): MasterProblem[] {
   return SHEET_PROBLEMS_MAP[sheetId] || SHEET_PROBLEMS_MAP.core404;
+}
+
+/** Exact-title mapping only. Similar titles remain visibly unmapped rather than
+ * inheriting progress or a pattern assertion they have not earned. */
+const normaliseProblemTitle = (value: string) => value
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ")
+  .trim();
+
+export interface RoadmapCoverage {
+  mapped: number;
+  unmatched: MasterProblem[];
+  ambiguous: MasterProblem[];
+}
+
+export function getCanonicalSectionsForSheet(sheetId = "core404"): CoreSection[] {
+  const source = SHEET_PROBLEMS_MAP[sheetId] || SHEET_PROBLEMS_MAP.core404;
+  const canonicalByTitle = new Map<string, (typeof CORE404_ROADMAP.problems)[number][]>();
+  for (const problem of CORE404_ROADMAP.problems) {
+    const key = normaliseProblemTitle(problem.name);
+    canonicalByTitle.set(key, [...(canonicalByTitle.get(key) || []), problem]);
+  }
+  const mapped = new Map<string, MasterProblem[]>();
+  for (const problem of source) {
+    const matches = canonicalByTitle.get(normaliseProblemTitle(problem.name)) || [];
+    if (matches.length !== 1) continue;
+    const canonical = matches[0];
+    const item: MasterProblem = {
+      ...problem,
+      topic: canonical.topic,
+      topicNo: Number(canonical.topicOrder),
+      pattern: canonical.pattern,
+      level: problem.level || "Level 1",
+    };
+    mapped.set(canonical.id, [...(mapped.get(canonical.id) || []), item]);
+  }
+  return CORE404_ROADMAP.topics.map((topic) => {
+    const patterns = CORE404_ROADMAP.patterns.filter((pattern) => Number(pattern.topicOrder) === Number(topic.order));
+    const problems = CORE404_ROADMAP.problems
+      .filter((problem) => Number(problem.topicOrder) === Number(topic.order))
+      .flatMap((problem) => mapped.get(problem.id) || []);
+    return {
+      topicNo: Number(topic.order),
+      topic: topic.name,
+      subtopics: patterns.map((pattern) => pattern.name),
+      problems,
+    };
+  });
+}
+
+export function getRoadmapCoverage(sheetId = "core404"): RoadmapCoverage {
+  const source = SHEET_PROBLEMS_MAP[sheetId] || SHEET_PROBLEMS_MAP.core404;
+  const canonicalTitleCounts = new Map<string, number>();
+  for (const item of CORE404_ROADMAP.problems) {
+    const key = normaliseProblemTitle(item.name);
+    canonicalTitleCounts.set(key, (canonicalTitleCounts.get(key) || 0) + 1);
+  }
+  const unmatched: MasterProblem[] = [];
+  const ambiguous: MasterProblem[] = [];
+  let mapped = 0;
+  for (const item of source) {
+    const count = canonicalTitleCounts.get(normaliseProblemTitle(item.name)) || 0;
+    if (count === 1) mapped += 1;
+    else if (count > 1) ambiguous.push(item);
+    else unmatched.push(item);
+  }
+  return { mapped, unmatched, ambiguous };
 }
 
 export function getRespectedChannelForProblem(problemName: string, activeSheet = "core404"): { channel: string; youtubeSearchUrl: string } {

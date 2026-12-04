@@ -32,6 +32,13 @@ Most developers fail DSA preparation due to **cognitive fatigue, lack of spaced 
 - 📋 **High-Density Solved Archive**: Streamlined row-wise archive displaying all solved problems with instant fuzzy search, platform tags, and difficulty filtering.
 - ⏱️ **Live Contest Radar**: Real-time contest schedules and countdown timers for upcoming competitive rounds across all major platforms.
 
+### Canonical Core404 roadmap and study time
+
+- `src/lib/core404-roadmap.ts` is generated from the revised workbook with `node scripts/generate-core404-roadmap.mjs <workbook-path>`. It preserves the 31 ordered topics, 67 patterns, source statuses, rung metadata, 381 original records, and 4 clearly supplementary records.
+- All curated sheets follow that shared order. A sheet problem is assigned to the canonical roadmap only after an exact normalized-title match; unmatched and ambiguous entries remain visible but are not auto-completed or given a fabricated pattern.
+- Sheet switching snapshots each sheet plan separately in `sheet_plans`, so plans, notes, and completion state return on switching back. Run the current Supabase migration before deploying.
+- Study-time totals use only timestamped `study_sessions` entered through **Log study time**. Required hours are canonical estimates (primer + guided solving + revision), never inferred from completed problems.
+
 ---
 
 ## 🚀 Core Features & Subsystems

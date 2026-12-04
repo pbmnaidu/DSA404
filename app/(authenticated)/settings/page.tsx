@@ -132,11 +132,11 @@ export default function SettingsPage() {
  if (sheetId === currentSheetId) return;
  setSwitchingSheetId(sheetId);
  try {
- await update({ activeSheet: sheetId });
  await switchSheet(sheetId);
+ await update({ activeSheet: sheetId });
  const targetMeta = getSheetMeta(sheetId);
  toast.success(`Switched to ${targetMeta.name}!`, {
- description: `Your roadmap and daily plan have been re-seeded with ${targetMeta.problemCount} problems across ${targetMeta.topicCount} topics.`
+ description: `Your previous sheet plan, notes, and completions were preserved. This sheet uses the canonical roadmap order.`
  });
  } catch (err: any) {
  toast.error("Failed to switch sheet", {
