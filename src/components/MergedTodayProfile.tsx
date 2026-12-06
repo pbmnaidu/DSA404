@@ -674,7 +674,7 @@ export function MergedTodayProfile() {
  </div>
 
  <div>
- <h1 className="font-display text-4xl font-bold tracking-tight text-primary-foreground sm:text-5xl">
+ <h1 className="today-heading font-display text-4xl font-bold tracking-tight text-primary-foreground sm:text-5xl">
  {isPlanFuture ? "From this day we start the plan" : timeBasedGreeting.greeting.split(',')[0]}
  <span className="block text-2xl font-medium text-primary-foreground/80 mt-1.5">
  {isPlanFuture ? `Starting ${formatDate(effectiveStartDate)}.` : `${userNameDisplay}.`}

@@ -439,6 +439,20 @@
 .app-shell-desktop-nav .border-border { border-color: rgba(255,255,255,.24); }
 .app-shell-desktop-nav .text-primary { color: var(--sun); }
 
+/* One consistent page-heading treatment across the application. The Today
+   workspace already owns its blue hero, so only its title opts out. */
+main h1:not(.today-heading) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: .7rem 1.15rem;
+  color: #fff !important;
+  background: linear-gradient(135deg, var(--cobalt), var(--blue));
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 20px;
+  box-shadow: 0 12px 28px rgba(37,84,244,.24), inset 0 1px 0 rgba(255,255,255,.18);
+}
+
 /* Shared modules: paper-white cards on the soft-blue canvas from the PDF. */
 main [class~="bg-card"], main [class~="bg-secondary"] {
   box-shadow: var(--glass-shadow-light);
