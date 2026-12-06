@@ -1,407 +1,45 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { CalendarDays, Check, ChevronRight, CircleDot, Clock3, ListChecks, Map, Play, Sparkles } from "lucide-react";
 import { usePlan } from "@/hooks/usePlan";
-import { addDays, diffDays, formatDate, todayIso } from "@/lib/plan";
+import { formatDate, todayIso } from "@/lib/plan";
 import type { Day } from "@/lib/types";
-import { DayCard } from "@/components/DayCard";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { ChevronDown, CalendarDays, LayoutGrid, Calendar, Code2, Map, Target, BookOpen, Clock, PlayCircle } from "lucide-react";
-import { SkippedTopicSolveModal } from "@/components/SkippedTopicSolveModal";
-import { useRouter } from "next/navigation";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 
-type ViewMode = "week" | "month" | "all";
-
-/** Group days into clean 7-calendar-day weeks so every single scheduled date is properly shown */
-function groupIntoWeeks(days: Day[]): Day[][] {
-  if (!days || days.length === 0) return [];
-  // Sort strictly by date in chronological order
-  const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date));
-
-  const firstDate = sorted[0].date;
-  const result: Day[][] = [];
-  let currentWeek: Day[] = [];
-  let currentWeekStartDate = firstDate;
-
-  for (const day of sorted) {
-    const diff = diffDays(currentWeekStartDate, day.date);
-    if (diff >= 7 && currentWeek.length > 0) {
-      result.push(currentWeek);
-      currentWeek = [];
-      const weeksPassed = Math.floor(diff / 7);
-      currentWeekStartDate = addDays(currentWeekStartDate, weeksPassed * 7);
-    }
-    currentWeek.push(day);
-  }
-  if (currentWeek.length > 0) {
-    result.push(currentWeek);
-  }
-  return result;
+function dayProgress(day: Day) {
+  const total = day.problems.length;
+  const complete = day.problems.filter((problem) => problem.done).length;
+  return { total, complete, percentage: total ? Math.round((complete / total) * 100) : 0, done: total > 0 && complete === total };
 }
 
-/** Group days by "YYYY-MM" */
-function groupIntoMonths(days: Day[]): Record<string, Day[]> {
-  const result: Record<string, Day[]> = {};
-  for (const day of days) {
-    const month = day.date.slice(0, 7); // e.g. "2026-08"
-    if (!result[month]) result[month] = [];
-    result[month].push(day);
-  }
-  return result;
-}
-
-function monthLabel(yearMonth: string) {
-  const [year, month] = yearMonth.split("-");
-  return new Date(`${year}-${month}-01T00:00:00Z`).toLocaleDateString(undefined, {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-function formatDayDate(date: string) {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+function DayNode({ day, current, selected, onSelect }: { day: Day; current: boolean; selected: boolean; onSelect: () => void }) {
+  const progress = dayProgress(day);
+  return <button type="button" onClick={onSelect} aria-current={selected ? "step" : undefined} className={cn("candygress-node relative z-10 flex min-h-20 w-full items-center gap-3 rounded-3xl border p-3 text-left transition sm:min-h-24 sm:p-4", selected ? "border-primary bg-primary/10 ring-2 ring-primary/25" : progress.done ? "border-success/35 bg-success/10 hover:-translate-y-0.5" : "border-white/55 bg-card/70 shadow-lg backdrop-blur-xl hover:-translate-y-0.5 hover:border-primary/45")}>
+    <span className={cn("grid size-12 shrink-0 place-items-center rounded-full border-4 text-white shadow-lg sm:size-14", progress.done ? "border-success/20 bg-success" : current ? "border-primary/20 bg-primary" : "border-primary/15 bg-primary/80")}>
+      {progress.done ? <Check className="size-6" aria-hidden="true" /> : current ? <Play className="ml-0.5 size-5" aria-hidden="true" /> : <span className="font-mono text-xs font-black">{day.dayNumber}</span>}
+    </span>
+    <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="font-mono text-[10px] font-bold uppercase tracking-wider text-primary">Day {day.dayNumber}</span>{current && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">Today</span>}{day.isRevisionDay && <span className="rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-bold text-foreground">Review</span>}</span><span className="mt-1 block truncate text-sm font-bold text-foreground sm:text-base">{day.topic}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{formatDate(day.date)} · {progress.complete}/{progress.total} solved</span></span>
+    <ChevronRight className="size-5 shrink-0 text-primary" aria-hidden="true" />
+  </button>;
 }
 
 export default function WeeksPage() {
-  const { days, loading, skipTopic } = usePlan();
+  const { days, loading } = usePlan();
   const today = todayIso();
+  const visibleDays = useMemo(() => days.filter((day) => !day.skipped).sort((a, b) => a.dayNumber - b.dayNumber), [days]);
+  const [selectedNumber, setSelectedNumber] = useState<number | null>(null);
+  const selected = visibleDays.find((day) => day.dayNumber === selectedNumber) ?? visibleDays.find((day) => day.date === today) ?? visibleDays[0];
+  const totals = useMemo(() => visibleDays.reduce((acc, day) => { const progress = dayProgress(day); return { complete: acc.complete + progress.complete, total: acc.total + progress.total }; }, { complete: 0, total: 0 }), [visibleDays]);
+  const overall = totals.total ? Math.round((totals.complete / totals.total) * 100) : 0;
+  if (loading) return <main className="mx-auto max-w-6xl space-y-5 p-6"><Skeleton className="h-48 w-full rounded-[32px]" /><Skeleton className="h-96 w-full rounded-[32px]" /></main>;
 
-  // Scheduled days that form the active calendar timeline — includes content and weekly revision days
-  const scheduledDays = useMemo(() => days.filter((d) => !d.skipped), [days]);
-  const skippedDays = useMemo(
-    () => days.filter((d) => d.skipped).sort((a, b) => a.dayNumber - b.dayNumber),
-    [days],
-  );
-
-  // Group scheduled days into clean 7-calendar-day weeks so every single scheduled date is properly shown
-  const weeks = useMemo(() => groupIntoWeeks(scheduledDays), [scheduledDays]);
-  const monthsMap = useMemo(() => groupIntoMonths(scheduledDays), [scheduledDays]);
-  const monthKeys = useMemo(() => Object.keys(monthsMap).sort(), [monthsMap]);
-
-  // Find the current week index (the week that contains today, or the first upcoming week)
-  const currentWeekIdx = useMemo(() => {
-    if (weeks.length === 0) return 0;
-    const idx = weeks.findIndex((week) =>
-      week.some((d) => d.date === today),
-    );
-    if (idx >= 0) return idx;
-    const nextIdx = weeks.findIndex((week) => week.some((d) => d.date >= today));
-    return nextIdx >= 0 ? nextIdx : Math.max(0, weeks.length - 1);
-  }, [weeks, today]);
-
-  // Find the current month key
-  const currentMonthKey = today.slice(0, 7);
-
-  const [viewMode, setViewMode] = useState<ViewMode>("week");
-  const [selectedWeekIdx, setSelectedWeekIdx] = useState<number>(() => Math.max(0, currentWeekIdx));
-  const [selectedMonthKey, setSelectedMonthKey] = useState<string>(
-    monthKeys.includes(currentMonthKey) ? currentMonthKey : monthKeys[0] ?? "",
-  );
-  const [selectedSkippedDay, setSelectedSkippedDay] = useState<Day | null>(null);
-
-  // Sync selectedWeekIdx safely whenever weeks array changes (e.g. after skips/unskips)
-  useEffect(() => {
-    if (weeks.length > 0) {
-      setSelectedWeekIdx((prev) => {
-        if (prev < 0 || prev >= weeks.length) {
-          return currentWeekIdx >= 0 && currentWeekIdx < weeks.length ? currentWeekIdx : 0;
-        }
-        return prev;
-      });
-    }
-  }, [weeks.length, currentWeekIdx]);
-
-  // Keep selectedWeekIdx in sync and safely bounded
-  const safeWeekIdx = weeks.length > 0
-    ? Math.max(0, Math.min(selectedWeekIdx < 0 ? (currentWeekIdx >= 0 ? currentWeekIdx : 0) : selectedWeekIdx, weeks.length - 1))
-    : 0;
-
-  // Compute progress stats for a week safely
-  function weekStats(week: Day[] = []) {
-    if (!week || week.length === 0) return { total: 0, done: 0, pct: 0 };
-    const activeInWeek = week.filter((d) => !d.skipped && !d.isRevisionDay);
-    const total = activeInWeek.reduce((s, d) => s + (d.problems?.length ?? 0), 0);
-    const done = activeInWeek.reduce((s, d) => s + (d.problems?.filter((p) => p.done)?.length ?? 0), 0);
-    return { total, done, pct: total > 0 ? Math.round((done / total) * 100) : 0 };
-  }
-
-  function monthStats(mDays: Day[] = []) {
-    if (!mDays || mDays.length === 0) return { total: 0, done: 0, pct: 0 };
-    const total = mDays.reduce((s, d) => s + (d.problems?.length ?? 0), 0);
-    const done = mDays.reduce((s, d) => s + (d.problems?.filter((p) => p.done)?.length ?? 0), 0);
-    return { total, done, pct: total > 0 ? Math.round((done / total) * 100) : 0 };
-  }
-
-  const SkippedSection = ({ list }: { list: Day[] }) =>
-    list.length > 0 ? (
-      <div className="rounded-lg border border-dashed border-border bg-card p-4">
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <h3 className="font-display font-semibold text-foreground">Skipped Topics</h3>
-            <span className="text-[11px] font-medium text-success bg-muted border border-border px-2 py-0.5 rounded-full">
-              Click to solve anytime
-            </span>
-          </div>
-          <span className="text-xs tabular-nums text-foreground">
-            {list.length} topic{list.length === 1 ? "" : "s"}
-          </span>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((d) => {
-            const total = d.problems.length;
-            const done = d.problems.filter((p) => p.done).length;
-            const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-            const isAllDone = done === total && total > 0;
-            return (
-              <div
-                key={d.id}
-                onClick={() => setSelectedSkippedDay(d)}
-                className="group rounded-lg border border-dashed border-border bg-secondary hover:bg-secondary hover:border-border transition-all p-3.5 flex flex-col justify-between cursor-pointer"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-[10px] uppercase tracking-wider font-mono text-foreground">{d.section}</p>
-                      <h4 className="mt-0.5 truncate text-sm font-bold text-foreground group-hover:text-primary transition-colors">{d.topic}</h4>
-                    </div>
-                    {total > 0 && (
-                      <span className={cn(
-                        "shrink-0 text-xs font-semibold tabular-nums px-2 py-0.5 rounded-md border",
-                        isAllDone
-                          ? "bg-muted text-success border-border"
-                          : "bg-muted text-foreground border-border"
-                      )}>
-                        {done}/{total}
-                      </span>
-                    )}
-                  </div>
-                  {d.subtopics.length > 0 && (
-                    <p className="mt-1.5 line-clamp-1 text-xs text-foreground">
-                      {d.subtopics.join(" · ")}
-                    </p>
-                  )}
-                  {total > 0 && (
-                    <div className="mt-2.5 space-y-1">
-                      <Progress value={pct} className="h-1 bg-muted" />
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-3.5 flex items-center justify-between gap-2 pt-2 border-t border-border">
-                  <Button
-                    size="sm"
-                    className="h-7 px-2.5 text-xs bg-muted hover:bg-muted text-primary border border-border font-semibold gap-1.5 cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedSkippedDay(d);
-                    }}
-                  >
-                    <Code2 className="size-3.5" />
-                    <span>{isAllDone ? "Review Solutions" : "Solve Problems"}</span>
-                  </Button>
-
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 px-2 text-xs text-foreground hover:text-foreground cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void skipTopic(d.dayNumber, false);
-                    }}
-                  >
-                    Un-skip
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    ) : null;
-
-  const router = useRouter();
-
-  if (loading) {
-    return (
-      <div className="space-y-4 max-w-4xl mx-auto pt-10">
-        <Skeleton className="h-16 w-3/4" />
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    );
-  }
-
-  // Calculate overall stats for the header
-  const totalProbs = scheduledDays.reduce((s, d) => s + d.problems.length, 0);
-  const doneProbs = scheduledDays.reduce((s, d) => s + d.problems.filter((p) => p.done).length, 0);
-  const totalPct = totalProbs > 0 ? Math.round((doneProbs / totalProbs) * 100) : 0;
-
-  return (
-    <div className="min-h-screen text-foreground pb-20 animate-fade-in">
-      <div className="mx-auto max-w-4xl space-y-12">
-        
-        {/* ── EDITORIAL HEADER ── */}
-        <header className="space-y-6 pt-4">
-          <div className="flex items-center gap-3 text-primary font-semibold text-sm tracking-widest uppercase">
-            <Map className="size-4" />
-            <span>Curriculum Map</span>
-          </div>
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <h1 className="font-display text-4xl sm:text-5xl font-black tracking-tight leading-none">
-              Your Learning Journey
-            </h1>
-            <div className="text-right shrink-0">
-              <div className="text-3xl font-black text-foreground tabular-nums leading-none mb-1">{totalPct}%</div>
-              <div className="text-xs font-mono text-foreground uppercase tracking-widest">{doneProbs} / {totalProbs} Completed</div>
-            </div>
-          </div>
-          <Progress value={totalPct} className="h-2 w-full bg-secondary" />
-        </header>
-
-        {/* ── PROGRESSION TIMELINE ── */}
-        <div className="relative pl-6 sm:pl-10 space-y-16 before:absolute before:inset-y-0 before:left-[11px] sm:before:left-[19px] before:w-[2px] before:bg-border">
-          {weeks.map((week, weekIdx) => {
-            const stats = weekStats(week);
-            const isCurrent = weekIdx === currentWeekIdx;
-            const isCompleted = stats.pct === 100 && week.length > 0;
-            const isFuture = weekIdx > currentWeekIdx;
-
-            return (
-              <div key={weekIdx} className="relative">
-                {/* Timeline Node Indicator */}
-                <div className={cn(
-                  "absolute -left-[31px] sm:-left-[39px] top-1.5 flex size-5 items-center justify-center rounded-full border-2 bg-background z-10 transition-colors",
-                  isCompleted ? "border-success" : isCurrent ? "border-primary" : "border-border"
-                )}>
-                  {isCompleted && <div className="size-2 rounded-full bg-success" />}
-                  {isCurrent && <div className="size-2 rounded-full bg-primary animate-pulse" />}
-                </div>
-
-                {/* Week Header */}
-                <div className="mb-6 space-y-1">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <h2 className={cn(
-                      "font-display text-2xl font-bold tracking-tight",
-                      isFuture ? "text-foreground" : "text-foreground"
-                    )}>
-                      Milestone {weekIdx + 1}
-                    </h2>
-                    {isCurrent && (
-                      <span className="rounded-full bg-muted border border-border px-3 py-0.5 text-xs font-bold text-primary">
-                        Current Focus
-                      </span>
-                    )}
-                    {isCompleted && (
-                      <span className="rounded-full bg-muted border border-border px-3 py-0.5 text-xs font-bold text-success">
-                        Mastered
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm font-mono text-foreground uppercase tracking-wider">
-                    {formatDate(week[0].date)} — {formatDate(week[week.length - 1].date)}
-                  </p>
-                </div>
-
-                {/* Day Items (Vertical Stack instead of Card Grid) */}
-                <div className="space-y-4">
-                  {week.map((d, i) => {
-                    const dTotal = d.problems.length;
-                    const dDone = d.problems.filter(p => p.done).length;
-                    const dPct = dTotal > 0 ? Math.round((dDone / dTotal) * 100) : 0;
-                    const dCompleted = dTotal > 0 && dDone === dTotal;
-                    const isToday = d.date === today;
-
-                    return (
-                      <div 
-                        key={d.id} 
-                        onClick={() => router.push(`/day/${d.dayNumber}`)}
-                        className={cn(
-                          "group flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-lg border p-4 sm:p-5 transition-all cursor-pointer shadow-sm hover:shadow-sm",
-                          isToday
-                            ? "border-primary bg-muted ring-1 ring-primary/20 hover:border-primary"
-                            : dCompleted 
-                            ? "border-border bg-card hover:border-border" 
-                            : isCurrent 
-                              ? "border-border bg-card hover:border-border"
-                              : "border-border bg-card hover:bg-card hover:border-border"
-                        )}
-                      >
-                        <div className="space-y-1 flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-xs font-mono font-bold text-foreground uppercase">
-                              Day {d.dayNumber}
-                            </span>
-                            <span className="text-xs text-foreground border-l border-border pl-2">
-                              {d.section}
-                            </span>
-                            {isToday && (
-                              <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary">
-                                Current
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="text-lg font-bold text-foreground group-hover:text-primary transition-colors">
-                            {d.topic}
-                          </h3>
-                          <div className="flex items-center gap-1.5 text-sm font-medium text-primary">
-                            <CalendarDays className="size-4" aria-hidden="true" />
-                            <span>{formatDayDate(d.date)}</span>
-                          </div>
-                          {d.subtopics.length > 0 && (
-                            <p className="text-sm text-foreground line-clamp-1">
-                              {d.subtopics.join(" · ")}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 shrink-0 sm:w-32">
-                          <div className={cn(
-                            "text-sm font-bold tabular-nums",
-                            dCompleted ? "text-success" : "text-foreground"
-                          )}>
-                            {dDone} / {dTotal}
-                          </div>
-                          <Progress value={dPct} className="h-1.5 w-24" />
-                        </div>
-
-                        <div className="hidden sm:flex shrink-0 items-center justify-center pl-2">
-                          <div className="rounded-full bg-secondary p-2 group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                            <PlayCircle className="size-4" />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* ── SKIPPED TOPICS ── */}
-        <SkippedSection list={skippedDays} />
-        <SkippedTopicSolveModal
-          open={!!selectedSkippedDay}
-          onOpenChange={(op) => !op && setSelectedSkippedDay(null)}
-          day={selectedSkippedDay}
-        />
-      </div>
-    </div>
-  );
+  return <main className="candygress min-h-screen px-3 pb-20 pt-3 sm:px-6"><header className="candygress-hero mx-auto max-w-6xl rounded-[32px] p-6 text-primary-foreground sm:p-10"><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.16em] text-primary-foreground/75"><Map className="size-4" /> Your Candygress roadmap</div><div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"><div className="max-w-2xl"><h1 className="text-balance text-4xl font-black tracking-tight sm:text-5xl">Pick any day. Keep moving.</h1><p className="mt-3 max-w-xl text-sm leading-6 text-primary-foreground/80 sm:text-base">Every day in your learning plan is available. Select Day 1, Day 2, Day 3—or any future day—to see its exact focus and problem set.</p></div><div className="grid grid-cols-2 gap-3"><div className="candygress-stat"><strong>{visibleDays.length}</strong><span>days available</span></div><div className="candygress-stat"><strong>{overall}%</strong><span>problems solved</span></div></div></div><div className="mt-8"><div className="mb-2 flex justify-between text-xs font-bold text-primary-foreground/80"><span>Learning journey</span><span>{totals.complete}/{totals.total} problems</span></div><Progress value={overall} className="h-2 bg-white/20 [&>div]:bg-white" /></div></header>
+    <div className="mx-auto mt-7 grid max-w-6xl gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(340px,.72fr)]"><section className="rounded-[28px] border border-white/55 bg-card/50 p-4 shadow-xl backdrop-blur-xl sm:p-6" aria-label="Day progression map"><div className="mb-7 flex items-start gap-3 rounded-2xl border border-primary/15 bg-primary/5 p-4"><Sparkles className="mt-0.5 size-5 shrink-0 text-primary" /><p className="text-sm leading-6 text-muted-foreground"><strong className="text-foreground">No locked days.</strong> The path is visual only—choose any node to view or work on that day.</p></div><div className="relative space-y-3 before:absolute before:bottom-6 before:left-7 before:top-6 before:border-l-2 before:border-dashed before:border-primary/25">{visibleDays.map((day, index) => <div key={day.id} className={cn("relative", index % 2 ? "ml-4 sm:ml-16" : "mr-4 sm:mr-16")}><DayNode day={day} current={day.date === today} selected={selected?.dayNumber === day.dayNumber} onSelect={() => setSelectedNumber(day.dayNumber)} /></div>)}</div></section>
+      <aside className="lg:sticky lg:top-5 lg:self-start">{selected ? <section className="rounded-[28px] border border-white/55 bg-card/80 p-5 shadow-xl backdrop-blur-xl sm:p-6"><div className="flex items-start justify-between gap-3"><div><p className="font-mono text-xs font-bold uppercase tracking-wider text-primary">Day {selected.dayNumber} · {formatDate(selected.date)}</p><h2 className="mt-2 text-xl font-black leading-tight text-foreground">{selected.topic}</h2></div><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">{dayProgress(selected).percentage}% complete</span></div><section className="mt-5 rounded-2xl bg-primary/5 p-4"><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary"><ListChecks className="size-4" /> Today&apos;s focus</p><p className="mt-2 text-sm leading-6 text-muted-foreground">{selected.section || "Practice the pattern and build confidence through its problem set."}</p>{selected.subtopics.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{selected.subtopics.map((topic) => <span key={topic} className="rounded-full bg-card px-2.5 py-1 text-xs font-medium text-foreground shadow-sm">{topic}</span>)}</div>}</section><section className="mt-5"><div className="mb-3 flex items-center justify-between"><h3 className="flex items-center gap-2 font-semibold text-foreground"><CalendarDays className="size-4 text-primary" /> Problem set</h3><span className="text-xs text-muted-foreground">{dayProgress(selected).complete}/{dayProgress(selected).total} solved</span></div><ul className="space-y-2">{selected.problems.length ? selected.problems.map((problem) => <li key={problem.name} className="flex items-center gap-3 rounded-xl border border-border/70 bg-card/65 px-3 py-2.5"><span className={cn("grid size-6 shrink-0 place-items-center rounded-full", problem.done ? "bg-success text-success-foreground" : "bg-muted text-muted-foreground")}>{problem.done ? <Check className="size-3.5" /> : <CircleDot className="size-3.5" />}</span><span className={cn("min-w-0 flex-1 text-sm font-medium", problem.done && "text-muted-foreground line-through")}>{problem.name}</span><span className="text-[10px] font-bold uppercase text-muted-foreground">{problem.difficulty}</span></li>) : <li className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No problems are assigned to this day.</li>}</ul></section><Link href={`/day/${selected.dayNumber}`} className="mt-6 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground transition hover:bg-primary/90">Open Day {selected.dayNumber} workspace <ChevronRight className="size-4" /></Link></section> : <section className="rounded-[28px] border border-white/55 bg-card/80 p-8 text-center shadow-xl backdrop-blur-xl"><Clock3 className="mx-auto size-9 text-primary" /><p className="mt-3 text-sm text-muted-foreground">Your roadmap is ready when your plan loads.</p></section>}</aside></div>
+    <style jsx global>{`.candygress{background:radial-gradient(circle at 8% 4%,color-mix(in srgb,var(--primary) 15%,transparent),transparent 24rem),radial-gradient(circle at 96% 40%,color-mix(in srgb,var(--accent-dynamic) 14%,transparent),transparent 28rem),var(--background)}.candygress-hero{position:relative;overflow:hidden;background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 92%,#111827),color-mix(in srgb,var(--primary) 60%,var(--accent-dynamic)));box-shadow:0 24px 70px color-mix(in srgb,var(--primary) 30%,transparent),inset 0 1px 0 rgba(255,255,255,.32)}.candygress-hero:after{content:"";position:absolute;right:-7rem;top:-8rem;width:23rem;height:23rem;border-radius:999px;background:rgba(255,255,255,.14)}.candygress-hero>*{position:relative;z-index:1}.candygress-stat{min-width:110px;border:1px solid rgba(255,255,255,.22);border-radius:18px;background:rgba(255,255,255,.13);padding:11px 14px;backdrop-filter:blur(16px)}.candygress-stat strong{display:block;font-size:20px}.candygress-stat span{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:rgba(255,255,255,.72)}@media(prefers-reduced-motion:no-preference){.candygress-node{transition:transform .18s ease,border-color .18s ease,background .18s ease}}`}</style>
+  </main>;
 }

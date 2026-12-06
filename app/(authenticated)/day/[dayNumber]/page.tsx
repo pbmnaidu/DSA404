@@ -3,8 +3,6 @@
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { usePlan } from "@/hooks/usePlan";
-import { useSettings } from "@/hooks/useSettings";
-import { todayIso } from "@/lib/plan";
 import { DayDetail } from "@/components/DayDetail";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -12,7 +10,6 @@ export default function DayPage() {
   const params = useParams();
   const dayNumber = params.dayNumber as string;
   const { days, loading } = usePlan();
-  const { settings } = useSettings();
   const day = days.find((d) => d.dayNumber === Number(dayNumber));
 
   if (loading) return <Skeleton className="h-64 w-full" />;
@@ -26,34 +23,19 @@ export default function DayPage() {
       </div>
     );
 
-  const iso = settings.paused && settings.pausedFrom ? settings.pausedFrom : todayIso();
-  const isToday = day.date === iso;
-  // Past day (backlog): fully interactive so student can complete missed problems,
-  // but scheduling actions (postpone/delete/merge) are hidden since the date already passed.
-  const isPast = day.date < iso;
   const isSkipped = Boolean(day.skipped);
-  const canSolve = isToday || isPast || isSkipped;
 
   return (
     <>
       <h1 className="mb-4 text-2xl font-bold tracking-tight">
         {isSkipped ? `Skipped Topic: ${day.topic}` : `Day ${day.dayNumber}`}
       </h1>
-      {!canSolve && (
-        <p className="mb-4 rounded-lg border border-dashed border-border bg-secondary px-3 py-2 text-sm text-foreground">
-          View only — only today&apos;s problems can be checked off or rescheduled. Head to the{" "}
-          <Link href="/today" className="font-medium text-primary underline">
-            Today
-          </Link>{" "}
-          tab to make changes.
-        </p>
-      )}
       {isSkipped && (
         <p className="mb-4 rounded-lg border border-dashed border-border bg-muted px-3 py-2 text-sm text-success">
           This is a skipped topic. You can solve its problems anytime — progress is saved to your account and calculated in your overall stats.
         </p>
       )}
-      <DayDetail day={day} readOnly={!canSolve} lateMode={isPast || isSkipped} />
+      <DayDetail day={day} readOnly={false} lateMode={isSkipped} />
     </>
   );
 }
