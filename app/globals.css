@@ -145,6 +145,59 @@
   --difficulty-hard:     #EF4444;
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   PDF REFERENCE SYSTEM — BLUEPRINT
+   The product uses only the palette defined in the supplied design:
+   cobalt/blue, sun yellow, ink, and their deliberately pale tints.
+   ═══════════════════════════════════════════════════════════════════ */
+:root, .dark {
+  color-scheme: light;
+  --cobalt: #1736C9;
+  --blue: #2554F4;
+  --sky: #F3F6FF;
+  --sun: #FFD23F;
+  --ink: #0D1740;
+  --mu: #52618C;
+  --background: #F3F6FF;
+  --foreground: #0D1740;
+  --card: rgba(255, 255, 255, .88);
+  --card-foreground: #0D1740;
+  --popover: #FFFFFF;
+  --popover-foreground: #0D1740;
+  --primary: #2554F4;
+  --primary-foreground: #FFFFFF;
+  --secondary: #E9EEFF;
+  --secondary-foreground: #0D1740;
+  --muted: #E7EDFF;
+  --muted-foreground: #52618C;
+  --accent: #DDE6FF;
+  --accent-foreground: #1736C9;
+  --destructive: #CF3E42;
+  --destructive-foreground: #FFFFFF;
+  --success: #17865B;
+  --success-foreground: #FFFFFF;
+  --warning: #C78300;
+  --warning-foreground: #0D1740;
+  --info: #2554F4;
+  --info-foreground: #FFFFFF;
+  --streak: #C78300;
+  --border: rgba(37, 84, 244, .16);
+  --input: rgba(37, 84, 244, .22);
+  --ring: #2554F4;
+  --chart-1: #2554F4;
+  --chart-2: #1736C9;
+  --chart-3: #7F9BFF;
+  --chart-4: #FFD23F;
+  --chart-5: #DDE6FF;
+  --radius: 1.5rem;
+  --glass: rgba(37, 84, 244, .12);
+  --glass-b: rgba(255, 255, 255, .35);
+  --glass-l: rgba(255, 255, 255, .88);
+  --glass-l-b: rgba(255, 255, 255, .94);
+  --glass-shadow-dark: inset 0 1px 0 rgba(255,255,255,.3), 0 18px 38px rgba(13,23,64,.18);
+  --glass-shadow-light: 0 16px 42px rgba(37,84,244,.12), inset 0 1px 0 #fff;
+}
+
 .dark {
   color-scheme: dark;
 
@@ -219,15 +272,7 @@
   body {
     @apply text-foreground;
     background-color: var(--background);
-    background-image: radial-gradient(
-      circle at 5% 3%,
-      color-mix(in srgb, var(--blob-sky) 56%, transparent) 0%,
-      transparent 30%
-    ), radial-gradient(
-      circle at 96% 42%,
-      color-mix(in srgb, var(--blob-blue) 16%, transparent) 0%,
-      transparent 32%
-    );
+    background-image: radial-gradient(circle at 7% 9%, rgba(127,155,255,.23), transparent 27%), radial-gradient(circle at 93% 12%, rgba(255,210,63,.18), transparent 23%);
     background-attachment: fixed;
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -375,6 +420,45 @@
   border-color: rgba(20, 51, 196, .16);
   box-shadow: 0 10px 28px rgba(20, 51, 196, .08);
   backdrop-filter: blur(18px) saturate(1.3);
+}
+
+.app-shell-desktop-nav {
+  color: #fff;
+  background: linear-gradient(120deg, var(--cobalt), #102AAB 72%, #2A55EE);
+  border-color: rgba(255, 255, 255, .2);
+  box-shadow: 0 8px 28px rgba(13, 23, 64, .22);
+}
+
+.app-shell-desktop-nav .bg-card,
+.app-shell-desktop-nav .bg-background {
+  background: rgba(255,255,255,.12);
+}
+
+.app-shell-desktop-nav .text-foreground,
+.app-shell-desktop-nav .text-muted-foreground { color: rgba(255,255,255,.82); }
+.app-shell-desktop-nav .border-border { border-color: rgba(255,255,255,.24); }
+.app-shell-desktop-nav .text-primary { color: var(--sun); }
+
+/* Shared modules: paper-white cards on the soft-blue canvas from the PDF. */
+main [class~="bg-card"], main [class~="bg-secondary"] {
+  box-shadow: var(--glass-shadow-light);
+}
+
+main [class~="rounded-lg"], main [class~="rounded-xl"] { border-radius: 24px; }
+main [class~="rounded-md"] { border-radius: 14px; }
+
+@media (max-width: 767px) {
+  .app-shell-mobile-header {
+    color: #fff;
+    background: linear-gradient(120deg, var(--cobalt), #2554F4);
+    border-color: rgba(255,255,255,.2);
+    box-shadow: 0 7px 22px rgba(13,23,64,.18);
+  }
+  .app-shell-mobile-header .text-foreground { color: #fff; }
+  .app-shell-mobile-header .bg-card { background: rgba(255,255,255,.12); }
+  .app-shell-mobile-header .border-border { border-color: rgba(255,255,255,.25); }
+  .app-shell-mobile-header .text-primary { color: var(--sun); }
+  main { padding-top: 1.25rem !important; }
 }
 
 .auth-scene {

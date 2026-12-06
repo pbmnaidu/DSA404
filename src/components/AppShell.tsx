@@ -644,22 +644,12 @@ export function AppShell({ email, children }: { email: string; children: React.R
 
  return (
  <TooltipProvider delayDuration={200}>
- {/* Desktop sidebar */}
- <DesktopSidebar
- {...sharedProps}
- collapsed={sidebarCollapsed}
- onToggleCollapse={handleToggleCollapse}
- />
-
  {/* Mobile drawer */}
  <MobileDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} {...sharedProps} />
 
- {/* Page layout — shifts right by sidebar width on desktop */}
+ {/* Page layout */}
  <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-background">
- <div
- className="md:transition-[padding] md:duration-200 md:pl-[var(--sidebar-w)]"
- style={{ ['--sidebar-w' as string]: `${sidebarWidth}px` } as React.CSSProperties}
- >
+ <div>
 
  {/* Mobile top header */}
  <header className="app-shell-mobile-header sticky top-0 z-30 border-b md:hidden">
@@ -753,15 +743,18 @@ export function AppShell({ email, children }: { email: string; children: React.R
  </div>
  </header>
 
- {/* Desktop context header */}
- <div className="app-shell-context hidden md:flex sticky top-0 z-20 items-center gap-3 border-b px-6 h-14">
- {/* Page context */}
- <div className="flex items-center gap-2 min-w-0">
- <activeNav.icon className="size-4 text-primary shrink-0" aria-hidden="true" />
- <span className="font-semibold text-sm">{activeNav.label}</span>
- <span className="hidden lg:inline text-foreground mx-1">·</span>
- <span className="hidden lg:block text-xs text-foreground truncate">{activeNav.hint}</span>
- </div>
+ {/* Desktop navigation — mirrors the compact reference header */}
+ <div className="app-shell-context app-shell-desktop-nav hidden md:flex sticky top-0 z-20 items-center gap-3 border-b px-6 h-[68px]">
+ <Link href="/today" className="flex shrink-0 items-center gap-2" aria-label="DSA404 home">
+ <DSA404Logo size={34} />
+ <span className="font-display font-black tracking-tight text-lg text-white">DSA<span className="text-[var(--sun)]">⁴⁰⁴</span></span>
+ </Link>
+ <nav aria-label="Primary navigation" className="ml-4 flex items-center gap-1.5">
+ {NAV.filter((item) => ["/today", "/weeks", "/progress", "/backlog"].includes(item.to)).map((item) => {
+ const selected = pathname.startsWith(item.to)
+ return <Link key={item.to} href={item.to} className={cn("rounded-full px-4 py-2 text-xs font-semibold transition-colors", selected ? "bg-white/16 text-white ring-1 ring-white/30" : "text-white/70 hover:bg-white/10 hover:text-white")}>{item.label === "Weeks" ? "Roadmap" : item.label}</Link>
+ })}
+ </nav>
 
  {/* Center search trigger */}
  <div className="flex-1 flex justify-center max-w-xs lg:max-w-sm mx-auto px-2">
