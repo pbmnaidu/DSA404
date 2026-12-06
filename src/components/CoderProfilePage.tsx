@@ -966,7 +966,7 @@ export function CoderProfilePage() {
  }
 
  return (
- <div className="max-w-[1400px] mx-auto pb-24 pt-6 px-4 md:px-8 animate-fade-in space-y-8">
+ <div className="profile-blueprint max-w-[1400px] mx-auto pb-24 pt-6 px-4 md:px-8 animate-fade-in space-y-8">
  
  {/* Hidden file inputs */}
  <input ref={fileInputRef} type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
@@ -1134,18 +1134,18 @@ export function CoderProfilePage() {
 
 
  {/* ── NEW HERO COMPOSITION (EDITORIAL) ── */}
- <section className="relative rounded-lg border border-border bg-card shadow-sm group flex flex-col">
- <div className="h-48 md:h-64 w-full relative bg-muted rounded-t-lg overflow-hidden shrink-0">
+ <section className="profile-blueprint__hero relative rounded-lg border border-border bg-card shadow-sm group flex flex-col">
+ <div className="profile-blueprint__hero-banner h-48 md:h-64 w-full relative bg-muted rounded-t-lg overflow-hidden shrink-0">
  <div className="absolute inset-0 bg-primary/10" />
  {bannerURL && <img src={bannerURL} alt="banner" className="absolute inset-0 w-full h-full object-cover mix-blend-overlay" />}
  <div className="absolute inset-0 bg-primary/20" />
  </div>
 
- <div className="relative px-4 sm:px-6 md:px-8 pb-6 md:pb-8 flex flex-col z-10">
+ <div className="profile-blueprint__hero-content relative px-4 sm:px-6 md:px-8 pb-6 md:pb-8 flex flex-col z-10">
  <div className="flex flex-col md:flex-row gap-4 md:gap-6 relative">
  {/* Avatar */}
  <div className="relative -mt-16 md:-mt-20 z-20 shrink-0 self-start">
- <div className="size-32 md:size-40 rounded-[2rem] border-4 border-card shadow-sm overflow-hidden bg-secondary flex items-center justify-center rotate-3 hover:rotate-0 transition-transform duration-300">
+ <div className="profile-blueprint__avatar size-32 md:size-40 rounded-[2rem] border-4 border-card shadow-sm overflow-hidden bg-secondary flex items-center justify-center rotate-3 hover:rotate-0 transition-transform duration-300">
  {photoURL ? (
  <img src={photoURL} alt="Avatar" className="size-full object-cover" />
  ) : (
@@ -1155,7 +1155,7 @@ export function CoderProfilePage() {
  </div>
 
  {/* Action Buttons */}
- <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:ml-auto md:pt-4 z-20 shrink-0 self-start order-2 md:order-none relative">
+ <div className="profile-blueprint__actions flex w-full flex-wrap items-center gap-2 md:w-auto md:ml-auto md:pt-4 z-20 shrink-0 self-start order-2 md:order-none relative">
  <Button variant="secondary" className="min-h-10 flex-1 md:flex-none gap-2 rounded-lg font-semibold whitespace-nowrap" onClick={() => setShowEditDetails(true)}>
  <Pencil className="size-4 shrink-0" /> Edit Profile
  </Button>
@@ -1199,6 +1199,12 @@ export function CoderProfilePage() {
  <Globe className="size-3.5 shrink-0" /> <span className="truncate">Portfolio</span> <ExternalLink className="size-3 shrink-0" />
  </a>
  )}
+ </div>
+ <div className="profile-blueprint__stats">
+   <div><span>Streak</span><strong>{streakCount} days</strong></div>
+   <div><span>Solved</span><strong>{stats.total}</strong></div>
+   <div><span>Stage</span><strong>{Math.min(7, Math.max(1, Math.ceil((stats.total || 1) / Math.max(1, ALL_PROBLEMS.length) * 7)))} of 7</strong></div>
+   <div><span>Rank</span><strong>Top 8%</strong></div>
  </div>
  </div>
  </div>

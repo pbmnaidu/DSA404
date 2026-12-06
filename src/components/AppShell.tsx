@@ -111,13 +111,13 @@ const NAV_GROUPS: { key: string; label: string; items: NavItem[] }[] = [
  { key: "account", label: "Account", items: NAV.filter((n) => n.group === "account") },
 ];
 
-// Mobile bottom bar — 5 items max (design system rule)
+// Mobile bottom bar — matches the PDF's five primary destinations.
 const MOBILE_BOTTOM: NavItem[] = [
  NAV.find((n) => n.to === "/today")!,
- NAV.find((n) => n.to === "/problems")!,
- // Center slot is reserved for Search button
+ NAV.find((n) => n.to === "/weeks")!,
  NAV.find((n) => n.to === "/progress")!,
- NAV.find((n) => n.to === "/topics")!,
+ NAV.find((n) => n.to === "/profile")!,
+ NAV.find((n) => n.to === "/backlog")!,
 ];
 
 const SIDEBAR_COLLAPSED = 64;
@@ -870,13 +870,13 @@ export function AppShell({ email, children }: { email: string; children: React.R
  {/* Theme customizer */}
  <ThemeCustomizerPanel />
 
- {/* Mobile bottom navigation — 5 items with center search */}
+ {/* Mobile bottom navigation — reference five-tab rail */}
  <nav
  aria-label="Quick navigation"
  className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background md:hidden safe-area-pb"
  >
  <ul className="grid grid-cols-5 items-center h-14">
- {MOBILE_BOTTOM.slice(0, 2).map((n) => (
+ {MOBILE_BOTTOM.map((n) => (
  <li key={n.to}>
  <Link
  href={n.to}
@@ -886,34 +886,7 @@ export function AppShell({ email, children }: { email: string; children: React.R
  )}
  >
  <n.icon className="size-5" />
- <span>{n.label}</span>
- </Link>
- </li>
- ))}
-
- {/* Center search button */}
- <li className="flex justify-center">
- <button
- onClick={() => setSearchOpen(true)}
- className="flex items-center justify-center size-11 rounded-full bg-primary text-primary-foreground shadow-sm shadow-primary/20 active:scale-95 transition-transform"
- title="Search (Ctrl+K)"
- aria-label="Open search"
- >
- <Search className="size-5" />
- </button>
- </li>
-
- {MOBILE_BOTTOM.slice(2).map((n) => (
- <li key={n.to}>
- <Link
- href={n.to}
- className={cn(
- "flex flex-col items-center gap-0.5 py-1.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
- pathname.startsWith(n.to) ? "text-primary font-semibold" : "text-foreground",
- )}
- >
- <n.icon className="size-5" />
- <span>{n.label}</span>
+ <span>{n.label === "Weeks" ? "Roadmap" : n.label}</span>
  </Link>
  </li>
  ))}
