@@ -34,31 +34,33 @@ service cloud.firestore {
 
     match /users/{uid} {
       // Public profile fields (displayName, photoURL, bio, codingProfiles, publicStats)
-      // are intentionally world-readable so the shareable /profile/[uid] route works
-      // without login. Write access remains owner-only.
+      // are readable without login ONLY when the user has not set `isPublic: false`.
+      // Missing `isPublic` defaults to public for backwards compatibility with existing accounts.
       //
-      // IMPORTANT: this doc must NEVER contain private fields (email, etc.) —
-      // Firestore rules can't do field-level filtering, so "allow read: if true"
-      // exposes the ENTIRE document, not just the fields the app's UI happens to
-      // display. Private data (e.g. the `aboutMe` notes-to-self field) lives in
-      // the owner-only users/{uid}/private/{docId} subcollection below instead.
-      allow read: if true;
-      allow write: if isOwner(uid);
+      // IMPORTANT: this doc must NEVER contain private fields (`email`, `notes`, etc.).
+      // Private data lives in owner-only users/{uid}/private/{docId}.
+      // Existing docs are still allowed to update non-email fields safely without migration breakage.
+      allow read: if isOwner(uid)
+                  || !('isPublic' in resource.data)
+                  || resource.data.isPublic == true;
+      allow create: if isOwner(uid)
+                    && !('email' in request.resource.data);
+      allow update: if isOwner(uid)
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']);
+      allow delete: if isOwner(uid);
 
-      // Private profile data (e.g. `aboutMe`) — NEVER world-readable, unlike the
-      // parent doc. Read/write restricted to the account owner only.
+      // Private profile data (`notes`, `email`, etc.) — NEVER world-readable.
       match /private/{docId} {
         allow read, write: if isOwner(uid);
       }
 
-      // Plan days, sync metadata, notes/chat history, and revision-event log —
-      // all freely readable/writable by their owner, same as the old
-      // "own days / own meta / own events" RLS policies.
-      // Plan days — readable by anyone so the public /profile/[uid] page
-      // can render heatmaps and stats without requiring the visitor to log in.
-      // Write access remains owner-only.
+      // Plan days — readable by anyone ONLY when the parent profile is public
+      // (or by the owner), so heatmaps/stats work on public /profile/[uid] links.
       match /days/{dayNumber} {
-        allow read: if true;
+        allow read: if isOwner(uid)
+                    || !exists(/databases/$(database)/documents/users/$(uid))
+                    || !('isPublic' in get(/databases/$(database)/documents/users/$(uid)).data)
+                    || get(/databases/$(database)/documents/users/$(uid)).data.isPublic == true;
         allow write: if isOwner(uid);
       }
 
@@ -95,6 +97,80 @@ service cloud.firestore {
       match /reminders/{reminderId} {
         allow read, write: if isOwner(uid);
       }
+
+      // Contest attendance marks and cached contest list per user.
+      match /contestMeta/{docId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      // Sent contest reminder stamps — written server-side by Admin SDK cron route.
+      match /contestRemindersSent/{docId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
+      // Per-user index of joined/created Study Circles (written atomically by server API).
+      match /studyCircles/{groupId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+    }
+
+    // Shared coding contests catalog synced by the server Admin SDK.
+    match /contests/{contestId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Study Circles groups — all mutations go through authenticated Admin SDK
+    // API routes (/api/study-circles/*) to keep member counts, private invite
+    // codes, and per-user indexes atomic and tamper-proof.
+    match /studyGroups/{groupId} {
+      function isGroupCreator() {
+        return request.auth != null
+               && resource.data.creatorId == request.auth.uid;
+      }
+      function isGroupMember() {
+        return request.auth != null
+               && exists(/databases/$(database)/documents/studyGroups/$(groupId)/members/$(request.auth.uid));
+      }
+
+      // Public circles are discoverable; private circles only by creator or members.
+      allow read: if resource.data.visibility == 'public'
+                  || isGroupCreator()
+                  || isGroupMember();
+      allow write: if false;
+
+      match /members/{memberUid} {
+        allow read: if request.auth != null
+                    && (get(/databases/$(database)/documents/studyGroups/$(groupId)).data.visibility == 'public'
+                        || get(/databases/$(database)/documents/studyGroups/$(groupId)).data.creatorId == request.auth.uid
+                        || exists(/databases/$(database)/documents/studyGroups/$(groupId)/members/$(request.auth.uid)));
+        allow write: if false;
+      }
+
+      // Private invitation code doc — readable only by the group creator.
+      match /private/{docId} {
+        allow read: if request.auth != null
+                    && get(/databases/$(database)/documents/studyGroups/$(groupId)).data.creatorId == request.auth.uid;
+        allow write: if false;
+      }
+
+      // Group discussion messages — readable ONLY by group creator or members.
+      // All writes go through authenticated Admin SDK API routes to enforce
+      // membership, payload validation, size limits, ownership checks, and
+      // atomic lastMessage / reaction / resolution updates.
+      match /messages/{messageId} {
+        allow read: if request.auth != null
+                    && (get(/databases/$(database)/documents/studyGroups/$(groupId)).data.creatorId == request.auth.uid
+                        || exists(/databases/$(database)/documents/studyGroups/$(groupId)/members/$(request.auth.uid)));
+        allow write: if false;
+      }
+    }
+
+    // Server-only invite code -> groupId lookup index. Never readable/writable by clients.
+    match /studyGroupInvites/{code} {
+      allow read, write: if false;
     }
 
     // Top-level announcements/messages collection.

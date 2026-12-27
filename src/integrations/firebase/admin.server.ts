@@ -136,6 +136,11 @@ export async function deleteAllUserData(uid: string): Promise<void> {
     "settings",
     "achievements",
     "pushSubscriptions",
+    "reminders",
+    "private",
+    "contestMeta",
+    "contestRemindersSent",
+    "studyCircles",
   ];
   for (const name of subcollections) {
     const snap = await adminDb.collection("users").doc(uid).collection(name).get();

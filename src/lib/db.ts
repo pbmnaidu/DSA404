@@ -264,8 +264,17 @@ export interface UserProfile {
   notes?: string;
   /** Public, unique handle chosen at signup — drives the /profile/{username} URL. */
   username?: string;
-  /** Primary contact/login email linked with the user profile */
+  /** Primary contact/login email — stored privately in users/{uid}/private/profile, never on public users/{uid}. */
   email?: string;
+  /** Whether the public /profile/{username} page is visible to visitors (defaults to true for existing users). */
+  isPublic?: boolean;
+  /** Student education & skills metadata */
+  college?: string;
+  department?: string;
+  graduationYear?: string;
+  technicalSkills?: string[];
+  programmingLanguages?: string[];
+  areasOfInterest?: string[];
   /** LinkedIn profile URL */
   linkedin?: string;
   /** GitHub profile URL */
@@ -292,8 +301,8 @@ export function normalizeUsername(raw: string): string {
 /**
  * Reads the PUBLIC-safe subset of the user profile doc. Works for owner and
  * unauthenticated callers alike — this is what the public /profile/[uid]
- * page uses. Now includes public aboutMe, linkedin, github, portfolio, and socialLinks.
- * Private `notes` are kept in users/{uid}/private/profile and never returned here.
+ * page uses. Private fields (`notes`, `email`) live in users/{uid}/private/profile
+ * and are never returned here.
  */
 export async function loadUserProfile(uid: string): Promise<Partial<UserProfile>> {
   if (isGuestUser(uid)) return getGuestProfile();
@@ -307,7 +316,13 @@ export async function loadUserProfile(uid: string): Promise<Partial<UserProfile>
     bio: (data.bio as string) ?? "",
     aboutMe: (data.aboutMe as string) ?? "",
     username: (data.username as string) ?? "",
-    email: (data.email as string) ?? "",
+    isPublic: typeof data.isPublic === "boolean" ? data.isPublic : true,
+    college: (data.college as string) ?? "",
+    department: (data.department as string) ?? "",
+    graduationYear: (data.graduationYear as string) ?? "",
+    technicalSkills: Array.isArray(data.technicalSkills) ? (data.technicalSkills as string[]) : [],
+    programmingLanguages: Array.isArray(data.programmingLanguages) ? (data.programmingLanguages as string[]) : [],
+    areasOfInterest: Array.isArray(data.areasOfInterest) ? (data.areasOfInterest as string[]) : [],
     linkedin: (data.linkedin as string) ?? "",
     github: (data.github as string) ?? "",
     portfolio: (data.portfolio as string) ?? "",
@@ -322,17 +337,19 @@ export async function loadUserProfile(uid: string): Promise<Partial<UserProfile>
 
 /**
  * Owner-only profile read: everything loadUserProfile returns, PLUS the
- * private `notes` field (pulled from users/{uid}/private/profile, which
+ * private `notes` and `email` fields (pulled from users/{uid}/private/profile, which
  * Firestore rules restrict to isOwner(uid)). Use this on self-edit screens
  * (CoderProfilePage, Settings) — never on the public profile route.
  */
 export async function loadOwnerProfile(uid: string): Promise<Partial<UserProfile>> {
   if (isGuestUser(uid)) return getGuestProfile();
-  const [pub, privSnap] = await Promise.all([
+  const [pub, privSnap, rootSnap] = await Promise.all([
     loadUserProfile(uid),
     getDoc(privateProfileDoc(uid)),
+    getDoc(userDoc(uid)),
   ]);
   const privData = privSnap.exists() ? privSnap.data() : {};
+  const legacyEmail = rootSnap.exists() ? ((rootSnap.data()?.email as string) ?? "") : "";
   // If user previously had notes in private aboutMe, migrate or fallback to it
   const privateNotes = (privData.notes as string) ?? (privData.aboutMe as string) ?? "";
   return {
@@ -340,30 +357,34 @@ export async function loadOwnerProfile(uid: string): Promise<Partial<UserProfile
     // if public aboutMe is empty but private had aboutMe, keep as aboutMe if not notes
     aboutMe: pub.aboutMe || (privData.aboutMe as string) || "",
     notes: privateNotes,
+    email: (privData.email as string) || legacyEmail || "",
   };
 }
 
 /**
  * Merges a profile patch. Public fields (displayName, bio, photoURL, aboutMe,
- * linkedin, portfolio, socialLinks, etc.) go to the world-readable users/{uid} doc;
- * `notes` is routed to the private users/{uid}/private/profile doc instead, so it
- * remains strictly owner-only.
+ * linkedin, portfolio, socialLinks, isPublic, etc.) go to the world-readable
+ * users/{uid} doc; private fields (`notes`, `email`) are routed strictly to
+ * users/{uid}/private/profile (owner-only per firestore.rules).
  */
 export async function saveUserProfile(uid: string, patch: Partial<UserProfile>) {
   if (isGuestUser(uid)) {
     saveGuestProfile(patch);
     return;
   }
-  const { notes, ...publicPatch } = patch;
+  const { notes, email, ...publicPatch } = patch;
   const writes: Promise<unknown>[] = [];
   if (Object.keys(publicPatch).length > 0) {
     writes.push(
       setDoc(userDoc(uid), stripUndefined({ ...publicPatch, updatedAt: serverTimestamp() }), { merge: true }),
     );
   }
-  if (notes !== undefined) {
+  const privatePatch: Record<string, unknown> = {};
+  if (notes !== undefined) privatePatch.notes = notes;
+  if (email !== undefined) privatePatch.email = email;
+  if (Object.keys(privatePatch).length > 0) {
     writes.push(
-      setDoc(privateProfileDoc(uid), { notes, updatedAt: serverTimestamp() }, { merge: true }),
+      setDoc(privateProfileDoc(uid), stripUndefined({ ...privatePatch, updatedAt: serverTimestamp() }), { merge: true }),
     );
   }
   await Promise.all(writes);
@@ -431,27 +452,12 @@ export async function claimUsername(uid: string, username: string, email?: strin
  */
 
 /**
- * Resolves a username to the account's email address for username-based login.
+ * DEPRECATED: Emails must never be exposed from world-readable Firestore
+ * documents (`usernames/{username}` or `users/{uid}`). Username sign-in is
+ * handled server-side via POST /api/auth/username-signin so account emails
+ * are never leaked to unauthenticated clients.
  */
-export async function getEmailByUsername(username: string): Promise<string | null> {
-  const u = normalizeUsername(username);
-  if (!USERNAME_REGEX.test(u)) return null;
-  try {
-    const snap = await getDoc(usernameDoc(u));
-    if (snap.exists()) {
-      const data = snap.data() as { email?: string; uid?: string };
-      if (data.email) return data.email;
-      if (data.uid) {
-        const uSnap = await getDoc(userDoc(data.uid));
-        if (uSnap.exists()) {
-          const uData = uSnap.data() as { email?: string };
-          if (uData.email) return uData.email;
-        }
-      }
-    }
-  } catch (e) {
-    console.warn("getEmailByUsername error:", e);
-  }
+export async function getEmailByUsername(_username: string): Promise<string | null> {
   return null;
 }
 
@@ -957,6 +963,45 @@ export async function deleteAccountData(userId: string) {
     }
   } catch (e) {
     console.warn("Error deleting achievements:", e);
+  }
+
+  // 5b. Delete private profile subcollection
+  try {
+    const privRef = collection(firestore, "users", userId, "private");
+    const privSnap = await getDocs(privRef);
+    for (let i = 0; i < privSnap.docs.length; i += BATCH_SIZE) {
+      const b = writeBatch(firestore);
+      privSnap.docs.slice(i, i + BATCH_SIZE).forEach((d) => b.delete(d.ref));
+      await b.commit();
+    }
+  } catch (e) {
+    console.warn("Error deleting private profile docs:", e);
+  }
+
+  // 5c. Delete contestMeta subcollection
+  try {
+    const contestMetaRef = collection(firestore, "users", userId, "contestMeta");
+    const cmSnap = await getDocs(contestMetaRef);
+    for (let i = 0; i < cmSnap.docs.length; i += BATCH_SIZE) {
+      const b = writeBatch(firestore);
+      cmSnap.docs.slice(i, i + BATCH_SIZE).forEach((d) => b.delete(d.ref));
+      await b.commit();
+    }
+  } catch (e) {
+    console.warn("Error deleting contestMeta docs:", e);
+  }
+
+  // 5d. Best-effort delete contestRemindersSent (authoritatively wiped by Admin SDK)
+  try {
+    const crsRef = collection(firestore, "users", userId, "contestRemindersSent");
+    const crsSnap = await getDocs(crsRef);
+    for (let i = 0; i < crsSnap.docs.length; i += BATCH_SIZE) {
+      const b = writeBatch(firestore);
+      crsSnap.docs.slice(i, i + BATCH_SIZE).forEach((d) => b.delete(d.ref));
+      await b.commit();
+    }
+  } catch (e) {
+    console.warn("contestRemindersSent cleanup deferred to server Admin SDK:", e);
   }
 
   // 6. Delete meta/plan, settings/prefs, settings/problemCompletions, and userDoc

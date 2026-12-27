@@ -5,10 +5,17 @@ __v0_jsx-dev-runtime.ts
 .v0-trash/
 .vercel/
 
-# Environment variables
-.env.local
+# Environment variables (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
 
-# Common ignores
-node_modules
+# Dependencies & build output
+node_modules/
+functions/node_modules/
 .next/
+out/
+.firebase/
+tsconfig.tsbuildinfo
+*.log
 .DS_Store

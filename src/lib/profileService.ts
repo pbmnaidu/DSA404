@@ -1,112 +1,159 @@
 // src/lib/profileService.ts
-// Handles profile CRUD in Firestore.
-// Profile photo is compressed to ≤50KB base64 and stored as a string field
-// (avoids Firebase Storage bucket; keeps storage cheap).
+// Unified adapter over the active Firestore profile architecture:
+//   - users/{uid}                 (public profile fields)
+//   - users/{uid}/private/profile (owner-only fields: notes, email)
+//   - usernames/{username}        (unique shareable slug index)
+//
+// Do NOT create a separate competing `profiles/{uid}` collection.
 
 import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  collection,
-  query,
-  where,
-  getDocs,
-} from "firebase/firestore";
-import { db } from "@/integrations/firebase/client";
-import type { UserProfile } from "./db";
+  loadUserProfile,
+  loadOwnerProfile,
+  saveUserProfile,
+  resolveProfileIdentifier,
+  type UserProfile,
+} from "./db";
+import { auth } from "@/integrations/firebase/client";
 
-// ─── Image compression ────────────────────────────────────────────────────────
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+const MAX_INPUT_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+// ─── Image validation & compression ───────────────────────────────────────────
+
+export function validateProfileImageFile(
+  file: File,
+  maxBytes = MAX_INPUT_IMAGE_BYTES
+): string | null {
+  if (!file) return "No file selected.";
+  if (!file.type || !ALLOWED_IMAGE_TYPES.has(file.type.toLowerCase())) {
+    return "Unsupported file type. Please upload a JPEG, PNG, WebP, or GIF image.";
+  }
+  if (file.size <= 0) {
+    return "The selected file is empty.";
+  }
+  if (file.size > maxBytes) {
+    const mb = (maxBytes / (1024 * 1024)).toFixed(0);
+    return `Image is too large. Please select an image under ${mb} MB.`;
+  }
+  return null;
+}
 
 /**
- * Compresses an image File to a low-quality JPEG data-URL (≤50 KB by default).
- * Stored as a plain string field in Firestore — no Storage bucket needed.
+ * Validates and compresses an image File to a JPEG data-URL (≤ maxSizeKB by default).
  */
 export async function compressImageToDataURL(
   file: File,
   maxSizeKB = 50,
   maxDim = 200
 ): Promise<string> {
+  const validationError = validateProfileImageFile(file);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
+      const result = e.target?.result;
+      if (typeof result !== "string") {
+        reject(new Error("Could not read image data."));
+        return;
+      }
+
       const img = new Image();
       img.onload = () => {
+        if (!img.width || !img.height) {
+          reject(new Error("Invalid image dimensions."));
+          return;
+        }
         const canvas = document.createElement("canvas");
         const scale = Math.min(maxDim / img.width, maxDim / img.height, 1);
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d")!;
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas compression is unavailable in this browser."));
+          return;
+        }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-        // Start at quality 0.7, drop until under maxSizeKB
+        // Start at quality 0.7, step down until under maxSizeKB
         let quality = 0.7;
         let dataUrl = canvas.toDataURL("image/jpeg", quality);
-        while (dataUrl.length > maxSizeKB * 1024 * 1.37 && quality > 0.1) {
-          quality -= 0.05;
+        const maxLength = maxSizeKB * 1024 * 1.37;
+        while (dataUrl.length > maxLength && quality > 0.1) {
+          quality = Math.max(0.1, Number((quality - 0.05).toFixed(2)));
           dataUrl = canvas.toDataURL("image/jpeg", quality);
+          if (quality <= 0.1) break;
+        }
+        if (dataUrl.length > maxLength * 1.5) {
+          reject(new Error("Could not compress image small enough. Please choose a smaller image."));
+          return;
         }
         resolve(dataUrl);
       };
-      img.onerror = reject;
-      img.src = e.target?.result as string;
+      img.onerror = () => reject(new Error("Failed to decode image file."));
+      img.src = result;
     };
-    reader.onerror = reject;
+    reader.onerror = () => reject(new Error("Failed to read image file."));
     reader.readAsDataURL(file);
   });
 }
 
-// ─── Firestore helpers ────────────────────────────────────────────────────────
+// ─── Unified Firestore helpers (delegating to src/lib/db.ts) ──────────────────
 
-function profileRef(uid: string) {
-  return doc(db, "profiles", uid);
-}
+export async function getProfile(
+  uid: string
+): Promise<(Partial<UserProfile> & { uid: string }) | null> {
+  if (!uid?.trim()) return null;
+  const isOwner = auth.currentUser?.uid === uid;
+  const profile = isOwner ? await loadOwnerProfile(uid) : await loadUserProfile(uid);
+  if (!profile || Object.keys(profile).length === 0) return null;
 
-export async function getProfile(uid: string): Promise<UserProfile | null> {
-  const snap = await getDoc(profileRef(uid));
-  if (!snap.exists()) return null;
-  return snap.data() as UserProfile;
+  // Enforce privacy even on direct UID reads when caller is not the owner.
+  if (!isOwner && profile.isPublic === false) {
+    return null;
+  }
+
+  return { uid, ...profile };
 }
 
 export async function upsertProfile(
   uid: string,
   data: Partial<UserProfile>
 ): Promise<void> {
-  const ref = profileRef(uid);
-  const snap = await getDoc(ref);
-  if (snap.exists()) {
-    await updateDoc(ref, { ...data, updatedAt: Date.now() });
-  } else {
-    await setDoc(ref, {
-      uid,
-      displayName: "",
-      bio: "",
-      photoURL: "",
-      platforms: {},
-      isPublic: true,
-      shareSlug: uid, // default slug = uid; user can keep it
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      ...data,
-    });
+  if (!uid?.trim()) {
+    throw new Error("A valid user ID is required to update a profile.");
   }
+  await saveUserProfile(uid, data);
 }
 
-/** Look up a profile by shareSlug (for public profile page). */
+/**
+ * Look up a profile by username slug or legacy UID while strictly enforcing
+ * privacy settings. Direct UID lookups NEVER bypass `isPublic === false`.
+ */
 export async function getProfileBySlug(
   slug: string
-): Promise<UserProfile | null> {
-  // Fast path: slug is usually the uid
-  const byUid = await getProfile(slug);
-  if (byUid) return byUid;
+): Promise<(Partial<UserProfile> & { uid: string }) | null> {
+  const cleaned = slug?.trim();
+  if (!cleaned) return null;
 
-  // Fallback: query by shareSlug field
-  const q = query(
-    collection(db, "profiles"),
-    where("shareSlug", "==", slug),
-    where("isPublic", "==", true)
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  return snap.docs[0].data() as UserProfile;
+  const uid = await resolveProfileIdentifier(cleaned);
+  if (!uid) return null;
+
+  const isOwner = auth.currentUser?.uid === uid;
+  const profile = isOwner ? await loadOwnerProfile(uid) : await loadUserProfile(uid);
+  if (!profile || Object.keys(profile).length === 0) return null;
+
+  // Strictly block private profiles for non-owner callers — even on direct UID access.
+  if (!isOwner && profile.isPublic === false) {
+    return null;
+  }
+
+  return { uid, ...profile };
 }

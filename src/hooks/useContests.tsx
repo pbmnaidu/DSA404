@@ -106,7 +106,8 @@ async function loadStored(uid: string): Promise<StoredData | null> {
     const snap = await getDoc(storeDoc(uid));
     if (!snap.exists()) return null;
     return snap.data() as StoredData;
-  } catch {
+  } catch (err) {
+    console.warn("[useContests] Failed reading contest tracking doc:", err);
     return null;
   }
 }
@@ -114,8 +115,8 @@ async function loadStored(uid: string): Promise<StoredData | null> {
 async function saveStored(uid: string, data: Partial<StoredData>) {
   try {
     await setDoc(storeDoc(uid), { ...data, updatedAt: serverTimestamp() }, { merge: true });
-  } catch {
-    // non-critical
+  } catch (err) {
+    console.warn("[useContests] Failed saving contest tracking doc:", err);
   }
 }
 
@@ -205,6 +206,14 @@ export function useContests() {
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const fetchedRef = useRef(false);
+  const contestsRef = useRef<Contest[]>([]);
+  const marksRef = useRef<Record<string, UserMark>>({});
+  useEffect(() => {
+    contestsRef.current = contests;
+  }, [contests]);
+  useEffect(() => {
+    marksRef.current = marks;
+  }, [marks]);
 
   // Tick every second for live countdowns
   useEffect(() => {
@@ -338,7 +347,6 @@ export function useContests() {
     if (fetchedRef.current) return;
     fetchedRef.current = true;
 
-    // Fast initial load from localStorage
     const local = getLocalData();
     if (local.contests.length > 0) {
       setContests(local.contests);
@@ -346,66 +354,52 @@ export function useContests() {
       setLoading(false);
     }
 
-    const localProfiles = getLocalCodingProfiles(user?.uid);
+    let cancelled = false;
+    (async () => {
+      setError(null);
+      try {
+        const nowMs = Date.now();
+        const todayIso = new Date(nowMs).toISOString().slice(0, 10);
+        const alreadyFetchedToday = local.lastFetchedDate === todayIso && local.contests.length > 0;
+
+        if (!alreadyFetchedToday || local.contests.length === 0) {
+          const fresh = await fetchAllContests(false);
+          if (!cancelled && fresh.length > 0) {
+            setContests(fresh);
+            setLocalData(fresh, marksRef.current, nowMs);
+          }
+        }
+        if (!cancelled) setLoading(false);
+      } catch {
+        if (!cancelled) {
+          if (contestsRef.current.length === 0 && local.contests.length === 0) {
+            setError("Could not load contests. Check your connection.");
+          }
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Keep user-scoped cached profiles/stats hydrated when auth UID changes
+  useEffect(() => {
+    if (!user?.uid) {
+      userHydratedRef.current = null;
+      return;
+    }
+    const localProfiles = getLocalCodingProfiles(user.uid);
     if (Object.keys(localProfiles).length > 0) {
       setCodingProfiles(localProfiles);
     }
-
-    const localStats = getLocalPlatformStats(user?.uid);
+    const localStats = getLocalPlatformStats(user.uid);
     if (Object.keys(localStats).length > 0) {
       setPlatformStats(localStats);
     }
-
-    (async () => {
-      setError(null);
-
-      try {
-        let marksData = local.marks;
-        let stored: StoredData | null = null;
-
-        if (user) {
-          stored = await loadStored(user.uid);
-          if (stored?.marks) {
-            marksData = { ...marksData, ...stored.marks };
-          }
-        }
-
-        setMarks(marksData);
-
-        const nowMs = Date.now();
-        const todayIso = new Date(nowMs).toISOString().slice(0, 10);
-        const cachedList = stored?.cachedContests?.length ? stored.cachedContests : local.contests;
-
-        if (cachedList.length > 0) {
-          setContests(cachedList);
-          setLoading(false);
-        }
-
-        // Only fetch fresh contests if not yet fetched for today's starting day (or if cache is empty)
-        const alreadyFetchedToday = local.lastFetchedDate === todayIso && local.contests.length > 0;
-        if (!alreadyFetchedToday || cachedList.length === 0) {
-          const fresh = await fetchAllContests(false);
-          if (fresh.length > 0) {
-            setContests(fresh);
-            setLocalData(fresh, marksData, nowMs);
-            if (user) {
-              await saveStored(user.uid, {
-                cachedContests: fresh,
-                lastFetchedMs: nowMs,
-                marks: marksData,
-              });
-            }
-          }
-        }
-        setLoading(false);
-      } catch (e) {
-        if (!contests.length && !local.contests.length) {
-          setError("Could not load contests. Check your connection.");
-        }
-        setLoading(false);
-      }
-    })();
-  }, []);
+  }, [user?.uid]);
 
   // Manual refetch function for contests (forces fresh sync)
   const refetch = useCallback(async () => {
@@ -425,31 +419,26 @@ export function useContests() {
   }, [marks]);
 
   // Mark a contest as attended or missed-intentional (manual override)
+  const uid = user?.uid;
   const markContest = useCallback(
     async (contestId: string, mark: UserMark) => {
-      setMarks((prev) => {
-        const next = { ...prev, [contestId]: mark };
+      const next = { ...marksRef.current, [contestId]: mark };
+      marksRef.current = next;
+      setMarks(next);
 
-        // Defer side effects to next tick so they don't run during React's render phase
-        setTimeout(() => {
-          setLocalData(contests, next);
-          if (user) {
-            saveStored(user.uid, { marks: next });
-          }
-          // Broadcast custom event so all active components sync instantly
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("ldt_contest_mark_updated", {
-                detail: { contestId, mark },
-              })
-            );
-          }
-        }, 0);
-
-        return next;
-      });
+      setLocalData(contestsRef.current, next);
+      if (uid) {
+        await saveStored(uid, { marks: next });
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("ldt_contest_mark_updated", {
+            detail: { contestId, mark },
+          })
+        );
+      }
     },
-    [user, contests]
+    [uid]
   );
 
   // Update or connect a coding platform handle/URL

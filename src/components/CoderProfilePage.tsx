@@ -44,6 +44,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -191,6 +192,13 @@ export function CoderProfilePage() {
   const [linkedin, setLinkedin] = useState("");
   const [github, setGithub] = useState("");
   const [portfolio, setPortfolio] = useState("");
+  const [college, setCollege] = useState("");
+  const [department, setDepartment] = useState("");
+  const [graduationYear, setGraduationYear] = useState("");
+  const [technicalSkillsText, setTechnicalSkillsText] = useState("");
+  const [programmingLanguagesText, setProgrammingLanguagesText] = useState("");
+  const [areasOfInterestText, setAreasOfInterestText] = useState("");
+  const [isPublic, setIsPublic] = useState(true);
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>([]);
   const [username, setUsername] = useState("");
   const [usernameDraft, setUsernameDraft] = useState("");
@@ -246,6 +254,13 @@ export function CoderProfilePage() {
         setLinkedin(p.linkedin ?? "");
         setGithub(p.github ?? (p.socialLinks?.find((s) => s.platform.toLowerCase() === "github")?.url ?? ""));
         setPortfolio(p.portfolio ?? "");
+        setCollege(p.college ?? "");
+        setDepartment(p.department ?? "");
+        setGraduationYear(p.graduationYear ?? "");
+        setTechnicalSkillsText((p.technicalSkills ?? []).join(", "));
+        setProgrammingLanguagesText((p.programmingLanguages ?? []).join(", "));
+        setAreasOfInterestText((p.areasOfInterest ?? []).join(", "));
+        setIsPublic(p.isPublic !== false);
         setSocialLinks(p.socialLinks ?? []);
         setUsername(p.username ?? "");
         setUsernameDraft(p.username ?? "");
@@ -673,30 +688,64 @@ export function CoderProfilePage() {
 
   // — Handlers
   const handleAvatarChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; if (!file) return;
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type.toLowerCase())) {
+      toast.error("Invalid file type", { description: "Please upload a JPEG, PNG, WebP, or GIF image." });
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Image too large", { description: "Please select an image smaller than 10 MB." });
+      return;
+    }
+    const previousPhoto = photoURL;
     setUploadingAvatar(true);
     try {
       const dataUrl = await compressImageToDataUrl(file);
+      if (user) {
+        await saveAvatarBase64(user.uid, dataUrl);
+      }
       setPhotoURL(dataUrl);
       if (typeof window !== "undefined" && user?.uid) localStorage.setItem(`local_avatar_url_${user.uid}`, dataUrl);
-      if (user) await saveAvatarBase64(user.uid, dataUrl).catch(() => { });
       toast.success("Profile picture updated!");
-    } catch (err) { toast.error("Upload failed", { description: (err as Error).message }); }
-    finally { setUploadingAvatar(false); e.target.value = ""; }
-  }, [user]);
+    } catch (err) {
+      setPhotoURL(previousPhoto);
+      toast.error("Upload failed", { description: (err as Error).message || "Could not save profile picture." });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }, [user, photoURL]);
 
   const handleBannerChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; if (!file) return;
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type.toLowerCase())) {
+      toast.error("Invalid file type", { description: "Please upload a JPEG, PNG, WebP, or GIF image." });
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Image too large", { description: "Please select a banner image smaller than 10 MB." });
+      return;
+    }
+    const previousBanner = bannerURL;
     setUploadingBanner(true);
     try {
       const dataUrl = await compressBannerToDataUrl(file);
+      if (user) {
+        await saveBannerBase64(user.uid, dataUrl);
+      }
       setBannerURL(dataUrl);
       if (typeof window !== "undefined" && user?.uid) localStorage.setItem(`local_banner_url_${user.uid}`, dataUrl);
-      if (user) await saveBannerBase64(user.uid, dataUrl).catch(() => { });
       toast.success("Banner updated!");
-    } catch (err) { toast.error("Banner upload failed", { description: (err as Error).message }); }
-    finally { setUploadingBanner(false); e.target.value = ""; }
-  }, [user]);
+    } catch (err) {
+      setBannerURL(previousBanner);
+      toast.error("Banner upload failed", { description: (err as Error).message || "Could not save banner image." });
+    } finally {
+      setUploadingBanner(false);
+    }
+  }, [user, bannerURL]);
 
   const saveBasicInfo = useCallback(async () => {
     if (!user) return;
@@ -753,6 +802,16 @@ export function CoderProfilePage() {
       // Ensure github is not kept in codingProfiles (it has its own top-level field)
       delete (mergedCodingProfiles as any).github;
 
+      const parseCsv = (raw: string) =>
+        Array.from(
+          new Set(
+            raw
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          )
+        ).slice(0, 30);
+
       await updateProfile(auth.currentUser!, { displayName });
       await saveUserProfile(user.uid, {
         displayName,
@@ -762,6 +821,13 @@ export function CoderProfilePage() {
         linkedin: linkedin.trim(),
         github: github.trim(),
         portfolio: portfolio.trim(),
+        college: college.trim(),
+        department: department.trim(),
+        graduationYear: graduationYear.trim(),
+        technicalSkills: parseCsv(technicalSkillsText),
+        programmingLanguages: parseCsv(programmingLanguagesText),
+        areasOfInterest: parseCsv(areasOfInterestText),
+        isPublic,
         socialLinks,
         codingProfiles: mergedCodingProfiles,
         username: finalUsername,
@@ -788,7 +854,7 @@ export function CoderProfilePage() {
     } finally {
       setSaving(false);
     }
-  }, [user, displayName, bio, aboutMe, notes, linkedin, github, portfolio, socialLinks, draftProfiles, draftCustomLinks, codingProfiles, usernameDraft, username, currentEmail, stats, completedProblems]);
+  }, [user, displayName, bio, aboutMe, notes, linkedin, github, portfolio, college, department, graduationYear, technicalSkillsText, programmingLanguagesText, areasOfInterestText, isPublic, socialLinks, draftProfiles, draftCustomLinks, codingProfiles, usernameDraft, username, currentEmail, stats, completedProblems]);
 
   const handleSaveNotes = useCallback(async () => {
     if (!user) return;
@@ -1185,6 +1251,99 @@ export function CoderProfilePage() {
                 <Label htmlFor="prof-bio" className="text-xs font-semibold text-muted-foreground">Bio / Target Goal</Label>
                 <Input id="prof-bio" value={bio} onChange={(e) => setBio(e.target.value)} placeholder="SDE Aspirant · Target SDE 1 role..." className="bg-background/40 border-white/10 rounded-xl text-sm" />
               </div>
+            </div>
+
+            {/* Education & Skills */}
+            <div className="space-y-3 rounded-2xl border border-white/10 bg-background/40 p-4">
+              <Label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                <Sparkles className="size-3.5 text-primary" /> Education &amp; Technical Profile
+              </Label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="prof-college" className="text-[11px] text-muted-foreground">College Name</Label>
+                  <Input
+                    id="prof-college"
+                    value={college}
+                    onChange={(e) => setCollege(e.target.value)}
+                    placeholder="e.g. NIT Surathkal"
+                    className="bg-background/60 border-white/10 rounded-xl text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="prof-dept" className="text-[11px] text-muted-foreground">Department / Branch</Label>
+                  <Input
+                    id="prof-dept"
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    placeholder="e.g. Computer Science"
+                    className="bg-background/60 border-white/10 rounded-xl text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="prof-grad" className="text-[11px] text-muted-foreground">Graduation Year</Label>
+                  <Input
+                    id="prof-grad"
+                    value={graduationYear}
+                    onChange={(e) => setGraduationYear(e.target.value)}
+                    placeholder="e.g. 2027"
+                    maxLength={10}
+                    className="bg-background/60 border-white/10 rounded-xl text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="prof-skills" className="text-[11px] text-muted-foreground">Technical Skills (comma-separated)</Label>
+                  <Input
+                    id="prof-skills"
+                    value={technicalSkillsText}
+                    onChange={(e) => setTechnicalSkillsText(e.target.value)}
+                    placeholder="React, Node.js, SQL, Docker"
+                    className="bg-background/60 border-white/10 rounded-xl text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="prof-langs" className="text-[11px] text-muted-foreground">Programming Languages</Label>
+                  <Input
+                    id="prof-langs"
+                    value={programmingLanguagesText}
+                    onChange={(e) => setProgrammingLanguagesText(e.target.value)}
+                    placeholder="C++, Python, TypeScript, Java"
+                    className="bg-background/60 border-white/10 rounded-xl text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="prof-interests" className="text-[11px] text-muted-foreground">Areas of Interest</Label>
+                  <Input
+                    id="prof-interests"
+                    value={areasOfInterestText}
+                    onChange={(e) => setAreasOfInterestText(e.target.value)}
+                    placeholder="DSA, Web Dev, ML, Systems"
+                    className="bg-background/60 border-white/10 rounded-xl text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Public / Private Visibility Toggle */}
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-background/40 p-4">
+              <div className="space-y-0.5">
+                <Label htmlFor="prof-visibility" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                  {isPublic ? <Eye className="size-3.5 text-emerald-500" /> : <Lock className="size-3.5 text-amber-500" />}
+                  {isPublic ? "Public Profile" : "Private Profile"}
+                </Label>
+                <p className="text-[11px] text-muted-foreground">
+                  {isPublic
+                    ? "Anyone with your shareable link can view your stats, badges, and public info. Email and private notes are never shared."
+                    : "Only you can view your profile page. Visitors and direct UID lookups are blocked by Firestore security rules."}
+                </p>
+              </div>
+              <Switch
+                id="prof-visibility"
+                checked={isPublic}
+                onCheckedChange={setIsPublic}
+              />
             </div>
 
             {/* GitHub, LinkedIn & Portfolio */}

@@ -38,7 +38,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ExternalLink, Globe, Code2, Flame, Sparkles, TrendingUp, BarChart3, CheckCircle2, Mail, UserCircle2, Search, BookOpen } from "lucide-react";
+import { ExternalLink, Globe, Code2, Flame, Sparkles, TrendingUp, BarChart3, CheckCircle2, Mail, UserCircle2, Search, BookOpen, Lock, GraduationCap } from "lucide-react";
 import { SubmissionHeatmap } from "@/components/SubmissionHeatmap";
 import { GitHubContributionHeatmap, extractGitHubUsername, resolveGitHubUrl } from "@/components/GitHubContributionHeatmap";
 import { UnifiedProfileDashboard } from "@/components/coding-profiles/UnifiedProfileDashboard";
@@ -455,6 +455,7 @@ export default function PublicProfilePage() {
   const { user: authUser } = useAuth();
 
   const [notFound, setNotFound] = useState(false);
+  const [isPrivateBlocked, setIsPrivateBlocked] = useState(false);
 
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
@@ -467,6 +468,12 @@ export default function PublicProfilePage() {
   const [linkedin, setLinkedin] = useState("");
   const [github, setGithub] = useState("");
   const [portfolio, setPortfolio] = useState("");
+  const [college, setCollege] = useState("");
+  const [department, setDepartment] = useState("");
+  const [graduationYear, setGraduationYear] = useState("");
+  const [technicalSkills, setTechnicalSkills] = useState<string[]>([]);
+  const [programmingLanguages, setProgrammingLanguages] = useState<string[]>([]);
+  const [areasOfInterest, setAreasOfInterest] = useState<string[]>([]);
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>([]);
   const [isDemo, setIsDemo] = useState(false);
   const [codingProfiles, setCodingProfiles] = useState<CodingProfiles>({});
@@ -518,6 +525,8 @@ export default function PublicProfilePage() {
   useEffect(() => {
     if (!identifier) return;
     setLoading(true);
+    setNotFound(false);
+    setIsPrivateBlocked(false);
 
     if (identifier.toLowerCase() === "demo") {
       const demo = getDemoProfileData();
@@ -570,6 +579,12 @@ export default function PublicProfilePage() {
           (auth.currentUser?.uid && auth.currentUser.uid === uid) ||
           (authUser?.uid && authUser.uid === uid)
         );
+
+        if (p.isPublic === false && !isOwnerViewing) {
+          setIsPrivateBlocked(true);
+          return;
+        }
+
         if (isOwnerViewing) {
           try {
             const [userCompletions, userSubmissions] = await Promise.all([
@@ -621,6 +636,12 @@ export default function PublicProfilePage() {
         setLinkedin(p.linkedin ?? "");
         setGithub(p.github ?? (p.socialLinks?.find((s) => s.platform.toLowerCase() === "github")?.url ?? ""));
         setPortfolio(p.portfolio ?? "");
+        setCollege(p.college ?? "");
+        setDepartment(p.department ?? "");
+        setGraduationYear(p.graduationYear ?? "");
+        setTechnicalSkills(p.technicalSkills ?? []);
+        setProgrammingLanguages(p.programmingLanguages ?? []);
+        setAreasOfInterest(p.areasOfInterest ?? []);
         setSocialLinks(p.socialLinks ?? []);
         setCodingProfiles(p.codingProfiles ?? {});
         if (p.platformStats) setPlatformStats(p.platformStats);
@@ -797,9 +818,13 @@ export default function PublicProfilePage() {
         setCompletedProblems(allMergedCompleted);
         setDays(loadedDays);
       })
-      .catch((err) => {
-        console.error("Failed to load profile:", err);
-        setNotFound(true);
+      .catch((err: any) => {
+        if (err?.code === "permission-denied") {
+          setIsPrivateBlocked(true);
+        } else {
+          console.error("Failed to load profile:", err);
+          setNotFound(true);
+        }
       })
       .finally(() => setLoading(false));
   }, [identifier]);
@@ -1117,6 +1142,27 @@ export default function PublicProfilePage() {
   }
 
 
+
+  // ── Private profile restriction state ──
+  if (isPrivateBlocked) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4 text-center">
+        <div className="flex size-16 items-center justify-center rounded-full bg-amber-500/10 border border-amber-500/30">
+          <Lock className="size-8 text-amber-500" />
+        </div>
+        <h1 className="text-2xl font-bold">This profile is private</h1>
+        <p className="text-sm text-muted-foreground max-w-md">
+          The owner of this profile has set their visibility to private. Only they can view it while signed in.
+        </p>
+        <Link
+          href="/"
+          className="mt-2 inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted"
+        >
+          Back to DSA⁴⁰⁴
+        </Link>
+      </div>
+    );
+  }
 
   // ── 404 state ──
   if (notFound) {
@@ -1488,6 +1534,65 @@ export default function PublicProfilePage() {
               <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap">
                 {aboutMe}
               </p>
+            </div>
+          )}
+
+          {/* Education & Technical Skills */}
+          {(college || department || graduationYear || technicalSkills.length > 0 || programmingLanguages.length > 0 || areasOfInterest.length > 0) && (
+            <div className="rounded-xl border border-border/60 bg-background/40 p-4 space-y-3">
+              {(college || department || graduationYear) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                    <GraduationCap className="size-4 text-primary" />
+                    {college || "Student"}
+                  </span>
+                  {department && <span className="text-muted-foreground">{department}</span>}
+                  {graduationYear && (
+                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-mono text-primary">
+                      Class of {graduationYear}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {programmingLanguages.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Programming Languages</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {programmingLanguages.map((lang) => (
+                      <span key={lang} className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-medium text-foreground">
+                        {lang}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {technicalSkills.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Technical Skills</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {technicalSkills.map((skill) => (
+                      <span key={skill} className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {areasOfInterest.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Areas of Interest</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {areasOfInterest.map((area) => (
+                      <span key={area} className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs text-muted-foreground">
+                        {area}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>

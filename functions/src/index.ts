@@ -213,6 +213,11 @@ export const deleteUserData = auth.user().onDelete(async (user) => {
     "settings",
     "achievements",
     "pushSubscriptions",
+    "reminders",
+    "private",
+    "contestMeta",
+    "contestRemindersSent",
+    "studyCircles",
   ];
 
   for (const name of subcollections) {

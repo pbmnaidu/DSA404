@@ -15,7 +15,19 @@ import {
   AlertCircle,
   Sparkles,
   ArrowRight,
+  Search,
+  X,
+  Globe,
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import {
   useContests,
@@ -28,16 +40,14 @@ import { type PlatformId } from "@/lib/coding-platforms/types";
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function fmtCountdown(msLeft: number): string {
-  if (msLeft <= 0) return "00:00:00";
+  if (msLeft <= 0) return "00d : 00h : 00m : 00s";
   const totalSec = Math.floor(msLeft / 1000);
   const d = Math.floor(totalSec / 86400);
   const h = Math.floor((totalSec % 86400) / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
   const pad = (n: number) => String(n).padStart(2, "0");
-  if (d > 0) return `${d}d ${pad(h)}h ${pad(m)}m ${pad(s)}s`;
-  if (h > 0) return `${h}h ${pad(m)}m ${pad(s)}s`;
-  return `${pad(m)}m ${pad(s)}s`;
+  return `${pad(d)}d : ${pad(h)}h : ${pad(m)}m : ${pad(s)}s`;
 }
 
 function fmtDuration(ms: number): string {
@@ -48,15 +58,28 @@ function fmtDuration(ms: number): string {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
-function fmtDateIST(ms: number): string {
-  return new Date(ms).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
+type TzMode = "local" | "ist";
+
+function fmtDateInMode(ms: number, mode: TzMode = "ist"): string {
+  if (mode === "ist") {
+    return (
+      new Date(ms).toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }) + " IST"
+    );
+  }
+  return new Date(ms).toLocaleString(undefined, {
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
-  }) + " IST";
+    timeZoneName: "short",
+  });
 }
 
 export function isToday(ms: number): boolean {
@@ -332,11 +355,13 @@ function ContestCard({
   now,
   onMark,
   onOpenLinkModal,
+  tzMode = "ist",
 }: {
   c: ContestWithStatus;
   now: number;
   onMark: (id: string, m: UserMark) => void;
   onOpenLinkModal?: (platformId: PlatformId) => void;
+  tzMode?: TzMode;
 }) {
   const attended = c.mark === "attended";
   const info = c.attendanceInfo;
@@ -413,7 +438,7 @@ function ContestCard({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1">
           <Clock className="size-3" />
-          {fmtDateIST(c.startMs)}
+          {fmtDateInMode(c.startMs, tzMode)}
         </span>
         <span className="flex items-center gap-1">
           <Timer className="size-3" />
@@ -426,9 +451,23 @@ function ContestCard({
         <Countdown targetMs={c.endMs} label="Ends in" now={now} />
       )}
 
-      {/* Upcoming countdown */}
-      {c.status === "upcoming" && c.startMs - now <= 7 * 24 * 60 * 60 * 1000 && (
+      {/* Upcoming countdown (shown for all upcoming contests, auto-transitions at 0) */}
+      {c.status === "upcoming" && (
         <Countdown targetMs={c.startMs} label="Starts in" now={now} />
+      )}
+
+      {/* Participate button for live & upcoming */}
+      {c.status !== "missed" && (
+        <a
+          href={c.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-0.5 inline-flex w-fit items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/20"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <span>Participate</span>
+          <ExternalLink className="size-3" />
+        </a>
       )}
 
       {/* Practice mode note for ended */}
@@ -622,10 +661,11 @@ function LoadingGrid() {
 
 // ─── Source footer ────────────────────────────────────────────────────────────
 
-function SourceFooter() {
+function SourceFooter({ tzMode = "ist" }: { tzMode?: TzMode }) {
   return (
     <p className="mt-4 text-right text-[11px] text-muted-foreground">
-      Sources: Codeforces · CodeChef · LeetCode · HackerRank · HackerEarth · All times in IST (UTC +5:30)
+      Sources: Codeforces · CodeChef · LeetCode · HackerRank · HackerEarth · Times in{" "}
+      {tzMode === "ist" ? "IST (UTC +5:30)" : "your local timezone"}
     </p>
   );
 }
@@ -649,6 +689,11 @@ export function TodayContestsSection() {
   } = useContests();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [modalPlatform, setModalPlatform] = useState<PlatformId | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [platformFilter, setPlatformFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  const [tzMode, setTzMode] = useState<TzMode>("local");
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -983,6 +1028,11 @@ export function ContestsPageSection() {
   } = useContests();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [modalPlatform, setModalPlatform] = useState<PlatformId | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [platformFilter, setPlatformFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  const [tzMode, setTzMode] = useState<TzMode>("local");
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -1017,29 +1067,56 @@ export function ContestsPageSection() {
   const LOOKAHEAD_MS = 30 * 24 * 60 * 60 * 1000;
   const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000; // Last 3 days missed contests
 
-  const live = contests.filter((c) => c.status === "live");
-  const upcoming = contests.filter((c) => c.status === "upcoming" && c.startMs - now <= LOOKAHEAD_MS);
+  const hasFilters =
+    searchQuery.trim() !== "" ||
+    platformFilter !== "all" ||
+    statusFilter !== "all" ||
+    sortOrder !== "asc";
 
-  // Sort missed contests DESCENDING (newest first)
-  const missed = contests
+  const clearFilters = () => {
+    setSearchQuery("");
+    setPlatformFilter("all");
+    setStatusFilter("all");
+    setSortOrder("asc");
+  };
+
+  const q = searchQuery.trim().toLowerCase();
+  const filteredContests = contests
+    .filter((c) => {
+      if (platformFilter !== "all" && c.platform !== platformFilter) return false;
+      if (statusFilter !== "all" && c.status !== statusFilter) return false;
+      if (q && !c.title.toLowerCase().includes(q) && !c.platform.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => (sortOrder === "asc" ? a.startMs - b.startMs : b.startMs - a.startMs));
+
+  const live = filteredContests.filter((c) => c.status === "live");
+  const upcoming = filteredContests.filter(
+    (c) => c.status === "upcoming" && (hasFilters || c.startMs - now <= LOOKAHEAD_MS)
+  );
+
+  // Sort missed contests according to active sort (default newest first when unfiltered)
+  const missed = filteredContests
     .filter((c) => c.status === "missed")
-    .sort((a, b) => b.startMs - a.startMs);
+    .sort((a, b) => (sortOrder === "asc" && hasFilters ? a.startMs - b.startMs : b.startMs - a.startMs));
 
   // Unmarked contests from the last 3 days (only for unlinked platforms where user hasn't marked yet)
   const recentMissed = missed.filter(
-    (c) => c.mark !== "missed_intentional" && c.mark !== "attended" && now - c.endMs <= THREE_DAYS_MS
+    (c) => c.mark !== "missed_intentional" && c.mark !== "attended" && (hasFilters || now - c.endMs <= THREE_DAYS_MS)
   );
 
   // Not attended / Skipped contests (both auto-synced not attended and manually skipped) from last 3 days
   const markedMissed = missed.filter(
-    (c) => c.mark === "missed_intentional" && now - c.endMs <= THREE_DAYS_MS
+    (c) => c.mark === "missed_intentional" && (hasFilters || now - c.endMs <= THREE_DAYS_MS)
   );
 
   // Attended contests (both auto-verified and manually marked attended)
   const attendedMissed = missed.filter((c) => c.mark === "attended");
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       {/* ── Linked Platform Accounts & Auto-Attendance Bar ── */}
       <ContestsPlatformBar
         codingProfiles={codingProfiles}
@@ -1052,8 +1129,116 @@ export function ContestsPageSection() {
         setModalPlatform={setModalPlatform}
       />
 
+      {/* ── Search, Filters, Sort & Timezone Toolbar ── */}
+      <section className="rounded-2xl border border-border bg-card p-4 shadow-xs space-y-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="relative sm:col-span-2 lg:col-span-2">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+            <Input
+              placeholder="Search contests by name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 pr-8 h-9 text-xs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label="Clear contest search"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          <Select value={platformFilter} onValueChange={setPlatformFilter}>
+            <SelectTrigger className="h-9 text-xs">
+              <SelectValue placeholder="All Platforms" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Platforms</SelectItem>
+              <SelectItem value="Codeforces">Codeforces</SelectItem>
+              <SelectItem value="CodeChef">CodeChef</SelectItem>
+              <SelectItem value="LeetCode">LeetCode</SelectItem>
+              <SelectItem value="HackerRank">HackerRank</SelectItem>
+              <SelectItem value="HackerEarth">HackerEarth</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="h-9 text-xs">
+              <SelectValue placeholder="All Statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Statuses</SelectItem>
+              <SelectItem value="live">Ongoing (Live)</SelectItem>
+              <SelectItem value="upcoming">Upcoming</SelectItem>
+              <SelectItem value="missed">Past / Ended</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={sortOrder} onValueChange={(v) => setSortOrder(v as "asc" | "desc")}>
+            <SelectTrigger className="h-9 text-xs">
+              <SelectValue placeholder="Sort by date" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="asc">Start date: Soonest</SelectItem>
+              <SelectItem value="desc">Start date: Latest</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <span>
+              Showing <strong className="text-foreground">{filteredContests.length}</strong> of{" "}
+              {contests.length} contests
+            </span>
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters} className="h-7 px-2 text-xs">
+                Clear Filters
+              </Button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTzMode((m) => (m === "local" ? "ist" : "local"))}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+              title="Switch between your local timezone and IST"
+            >
+              <Globe className="size-3" />
+              {tzMode === "local" ? "Local Time" : "IST (UTC+5:30)"}
+            </button>
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+            >
+              <RefreshCw className={cn("size-3", isRefreshing && "animate-spin")} />
+              Refresh
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Progress bar */}
       <ContestProgress contests={contests} />
+
+      {/* Filtered empty state */}
+      {contests.length > 0 && filteredContests.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-border p-10 text-center space-y-2">
+          <Search className="size-8 text-muted-foreground mx-auto opacity-60" />
+          <h3 className="text-sm font-semibold text-foreground">No contests match your filters</h3>
+          <p className="text-xs text-muted-foreground">Try clearing your search or selecting a different platform/status.</p>
+          <Button variant="outline" size="sm" onClick={clearFilters} className="mt-1">
+            Clear Filters
+          </Button>
+        </div>
+      )}
 
       {/* Live */}
       {live.length > 0 && (
@@ -1069,6 +1254,7 @@ export function ContestsPageSection() {
                 key={c.id}
                 c={c}
                 now={now}
+                tzMode={tzMode}
                 onMark={markContest}
                 onOpenLinkModal={(plat) => setModalPlatform(plat)}
               />
@@ -1092,6 +1278,7 @@ export function ContestsPageSection() {
                 key={c.id}
                 c={c}
                 now={now}
+                tzMode={tzMode}
                 onMark={markContest}
                 onOpenLinkModal={(plat) => setModalPlatform(plat)}
               />
@@ -1114,6 +1301,7 @@ export function ContestsPageSection() {
                 key={c.id}
                 c={c}
                 now={now}
+                tzMode={tzMode}
                 onMark={markContest}
                 onOpenLinkModal={(plat) => setModalPlatform(plat)}
               />
@@ -1139,6 +1327,7 @@ export function ContestsPageSection() {
                 key={c.id}
                 c={c}
                 now={now}
+                tzMode={tzMode}
                 onMark={markContest}
                 onOpenLinkModal={(plat) => setModalPlatform(plat)}
               />
@@ -1164,6 +1353,7 @@ export function ContestsPageSection() {
                 key={c.id}
                 c={c}
                 now={now}
+                tzMode={tzMode}
                 onMark={markContest}
                 onOpenLinkModal={(plat) => setModalPlatform(plat)}
               />
@@ -1214,7 +1404,7 @@ export function ContestsPageSection() {
         </p>
       )}
 
-      <SourceFooter />
+      <SourceFooter tzMode={tzMode} />
     </div>
   );
 }

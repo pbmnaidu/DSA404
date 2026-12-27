@@ -21,6 +21,22 @@ interface ContestsMemoryCache {
 
 let serverMemoryCache: ContestsMemoryCache | null = null;
 
+/**
+ * Converts an arbitrary contest identifier into a safe Firestore document ID:
+ * no slashes, no whitespace, no control chars, no reserved "." / ".." / "__*__".
+ */
+export function sanitizeFirestoreDocId(raw: string): string {
+  const cleaned = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 120);
+  if (!cleaned || cleaned === "meta") return "";
+  return cleaned;
+}
+
 // ─── Strict Contest Validation ────────────────────────────────────────────────
 export function validateContest(c: any): Contest | null {
   if (!c || typeof c !== "object") return null;
@@ -31,14 +47,14 @@ export function validateContest(c: any): Contest | null {
   const title = typeof c.title === "string" ? c.title.trim() : "";
   if (!title) return null;
 
-  const id = typeof c.id === "string" ? c.id.trim() : "";
+  const id = typeof c.id === "string" ? sanitizeFirestoreDocId(c.id) : "";
   if (!id) return null;
 
   const startMs = Number(c.startMs);
-  if (isNaN(startMs) || startMs <= 0) return null;
+  if (!Number.isFinite(startMs) || startMs <= 0) return null;
 
   const durationMs = Number(c.durationMs);
-  if (isNaN(durationMs) || durationMs <= 0) return null;
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return null;
 
   const url = typeof c.url === "string" ? c.url.trim() : "";
   if (!url || (!url.startsWith("http://") && !url.startsWith("https://"))) return null;
@@ -62,7 +78,7 @@ export async function fetchCodeChef(): Promise<Contest[]> {
         "Accept": "application/json",
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(6000),
     });
 
     if (!res.ok) return [];
@@ -70,33 +86,35 @@ export async function fetchCodeChef(): Promise<Contest[]> {
     const now = Date.now();
     const windowMs = CONTEST_RETENTION_MS;
 
-    const present = json.present_contests ?? [];
-    const future = json.future_contests ?? [];
-    const past = json.past_contests ?? [];
+    const present = Array.isArray(json.present_contests) ? json.present_contests : [];
+    const future = Array.isArray(json.future_contests) ? json.future_contests : [];
+    const past = Array.isArray(json.past_contests) ? json.past_contests : [];
 
     const rawList = [...present, ...future, ...past];
 
     return rawList
       .filter((c: any) => {
-        const startIso = c.contest_start_date_iso || c.contest_start_date;
+        const startIso = c?.contest_start_date_iso || c?.contest_start_date;
         if (!startIso) return false;
         const startMs = new Date(startIso).getTime();
-        if (isNaN(startMs)) return false;
+        if (!Number.isFinite(startMs)) return false;
         return startMs > now || (now - startMs < windowMs);
       })
       .map((c: any) => {
         const startMs = new Date(c.contest_start_date_iso || c.contest_start_date).getTime();
         const endMs = new Date(c.contest_end_date_iso || c.contest_end_date).getTime();
-        const fallbackDuration = parseInt(c.contest_duration || "120", 10) * 60 * 1000;
-        const durationMs = (!isNaN(endMs) && endMs > startMs) ? (endMs - startMs) : fallbackDuration;
+        const parsedDur = parseInt(String(c.contest_duration || "120"), 10);
+        const fallbackDuration = (Number.isFinite(parsedDur) && parsedDur > 0 ? parsedDur : 120) * 60 * 1000;
+        const durationMs = (Number.isFinite(endMs) && endMs > startMs) ? (endMs - startMs) : fallbackDuration;
+        const code = typeof c.contest_code === "string" ? c.contest_code.trim() : "";
 
         return {
-          id: `cc-${c.contest_code || c.contest_name}`,
+          id: sanitizeFirestoreDocId(`cc-${code || c.contest_name || startMs}`),
           platform: "CodeChef" as const,
           title: c.contest_name,
           startMs,
           durationMs,
-          url: `https://www.codechef.com/${c.contest_code}`,
+          url: code ? `https://www.codechef.com/${encodeURIComponent(code)}` : "https://www.codechef.com/contests",
         };
       });
   } catch (e: any) {
@@ -125,13 +143,15 @@ export async function fetchCodeforces(): Promise<Contest[]> {
 
     return (json.result as any[])
       .filter((c: any) => {
+        if (!c || typeof c.startTimeSeconds !== "number" || !Number.isFinite(c.startTimeSeconds)) return false;
+        if (typeof c.durationSeconds !== "number" || !Number.isFinite(c.durationSeconds) || c.durationSeconds <= 0) return false;
         const startMs = c.startTimeSeconds * 1000;
         const inWindow = c.phase !== "FINISHED" || (now - startMs < windowMs);
         const isCoreCp = !CF_NON_CP_REGEX.test(c.name || "");
         return inWindow && isCoreCp;
       })
       .map((c: any) => ({
-        id: `cf-${c.id}`,
+        id: sanitizeFirestoreDocId(`cf-${c.id}`),
         platform: "Codeforces" as const,
         title: c.name,
         startMs: c.startTimeSeconds * 1000,
@@ -144,50 +164,10 @@ export async function fetchCodeforces(): Promise<Contest[]> {
   }
 }
 
-function generateCalculatedLeetCodeContests(): Contest[] {
-  const contests: Contest[] = [];
-  const now = Date.now();
-  const ONE_DAY = 24 * 60 * 60 * 1000;
-  const ONE_WEEK = 7 * ONE_DAY;
-
-  const refWeeklyNum = 435;
-  const refWeeklyTime = 1738463400000;
-  const weeksDiff = Math.floor((now - refWeeklyTime) / ONE_WEEK);
-
-  for (let i = weeksDiff - 2; i <= weeksDiff + 2; i++) {
-    const num = refWeeklyNum + i;
-    const startMs = refWeeklyTime + i * ONE_WEEK;
-    contests.push({
-      id: `lc-weekly-contest-${num}`,
-      platform: "LeetCode",
-      title: `Weekly Contest ${num}`,
-      startMs,
-      durationMs: 5400 * 1000,
-      url: `https://leetcode.com/contest/weekly-contest-${num}`,
-    });
-  }
-
-  const refBiweeklyNum = 149;
-  const refBiweeklyTime = 1738420200000;
-  const biweeksDiff = Math.floor((now - refBiweeklyTime) / (2 * ONE_WEEK));
-
-  for (let i = biweeksDiff - 2; i <= biweeksDiff + 2; i++) {
-    const num = refBiweeklyNum + i;
-    const startMs = refBiweeklyTime + i * (2 * ONE_WEEK);
-    contests.push({
-      id: `lc-biweekly-contest-${num}`,
-      platform: "LeetCode",
-      title: `Biweekly Contest ${num}`,
-      startMs,
-      durationMs: 5400 * 1000,
-      url: `https://leetcode.com/contest/biweekly-contest-${num}`,
-    });
-  }
-
-  return contests;
-}
-
 // ─── LeetCode Fetcher (Weekly / Biweekly) ──────────────────────────────────────
+// Note: No fabricated/estimated fallback contests are generated. If LeetCode's
+// GraphQL API fails or returns empty, [] is returned so Firestore retains the
+// last verified contest records.
 export async function fetchLeetCode(): Promise<Contest[]> {
   try {
     const res = await fetch("https://leetcode.com/graphql", {
@@ -215,26 +195,32 @@ export async function fetchLeetCode(): Promise<Contest[]> {
         }`,
       }),
       cache: "no-store",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(6000),
     });
-    if (!res.ok) return generateCalculatedLeetCodeContests();
+    if (!res.ok) {
+      console.warn(`LeetCode GraphQL returned HTTP ${res.status}`);
+      return [];
+    }
     const json = await res.json();
-    const upcoming: any[] = json?.data?.topTwoContests ?? [];
-    const past: any[] = json?.data?.pastContests?.data ?? [];
+    const upcoming: any[] = Array.isArray(json?.data?.topTwoContests) ? json.data.topTwoContests : [];
+    const past: any[] = Array.isArray(json?.data?.pastContests?.data) ? json.data.pastContests.data : [];
     const all = [...upcoming, ...past];
 
-    if (!all.length) return generateCalculatedLeetCodeContests();
+    if (!all.length) return [];
 
-    return all.map((c: any) => ({
-      id: `lc-${c.titleSlug}`,
-      platform: "LeetCode" as const,
-      title: c.title,
-      startMs: c.startTime * 1000,
-      durationMs: (c.duration || 5400) * 1000,
-      url: `https://leetcode.com/contest/${c.titleSlug}`,
-    }));
-  } catch {
-    return generateCalculatedLeetCodeContests();
+    return all
+      .filter((c: any) => c && typeof c.startTime === "number" && Number.isFinite(c.startTime) && c.titleSlug)
+      .map((c: any) => ({
+        id: sanitizeFirestoreDocId(`lc-${c.titleSlug}`),
+        platform: "LeetCode" as const,
+        title: c.title,
+        startMs: c.startTime * 1000,
+        durationMs: (Number(c.duration) > 0 ? Number(c.duration) : 5400) * 1000,
+        url: `https://leetcode.com/contest/${encodeURIComponent(c.titleSlug)}`,
+      }));
+  } catch (e: any) {
+    console.warn("LeetCode fetch warning:", e?.message ?? e);
+    return [];
   }
 }
 
@@ -243,31 +229,36 @@ export async function fetchHackerRank(): Promise<Contest[]> {
   try {
     const res = await fetch("https://www.hackerrank.com/rest/contests/upcoming?offset=0&limit=20", {
       cache: "no-store",
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return [];
     const json = await res.json();
-    const models: any[] = json?.models ?? [];
+    const models: any[] = Array.isArray(json?.models) ? json.models : [];
     const now = Date.now();
     const windowMs = 14 * 24 * 60 * 60 * 1000;
 
     return models
       .filter((c: any) => {
-        const startMs = (c.epoch_starttime || new Date(c.get_starttimeiso).getTime() / 1000) * 1000;
-        return !isNaN(startMs) && (startMs > now || now - startMs < windowMs);
+        if (!c) return false;
+        const rawStart = c.epoch_starttime ?? (c.get_starttimeiso ? new Date(c.get_starttimeiso).getTime() / 1000 : NaN);
+        const startMs = Number(rawStart) * 1000;
+        return Number.isFinite(startMs) && startMs > 0 && (startMs > now || now - startMs < windowMs);
       })
       .map((c: any) => {
-        const startMs = (c.epoch_starttime || new Date(c.get_starttimeiso).getTime() / 1000) * 1000;
-        const endMs = (c.epoch_endtime || new Date(c.get_endtimeiso).getTime() / 1000) * 1000;
-        const durationMs = (!isNaN(endMs) && endMs > startMs) ? (endMs - startMs) : 7200000;
+        const rawStart = c.epoch_starttime ?? (c.get_starttimeiso ? new Date(c.get_starttimeiso).getTime() / 1000 : NaN);
+        const rawEnd = c.epoch_endtime ?? (c.get_endtimeiso ? new Date(c.get_endtimeiso).getTime() / 1000 : NaN);
+        const startMs = Number(rawStart) * 1000;
+        const endMs = Number(rawEnd) * 1000;
+        const durationMs = (Number.isFinite(endMs) && endMs > startMs) ? (endMs - startMs) : 7200000;
+        const slug = typeof c.slug === "string" ? c.slug.trim() : "";
 
         return {
-          id: `hr-${c.slug || c.id}`,
+          id: sanitizeFirestoreDocId(`hr-${slug || c.id || c.name}`),
           platform: "HackerRank" as const,
           title: c.name,
           startMs,
           durationMs,
-          url: `https://www.hackerrank.com/contests/${c.slug}`,
+          url: slug ? `https://www.hackerrank.com/contests/${encodeURIComponent(slug)}` : "https://www.hackerrank.com/contests",
         };
       });
   } catch (e) {
@@ -285,28 +276,33 @@ export async function fetchHackerEarth(): Promise<Contest[]> {
         "Accept": "application/json",
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return [];
     const json = await res.json();
-    const data: any[] = json?.response ?? (Array.isArray(json) ? json : []);
+    const data: any[] = Array.isArray(json?.response) ? json.response : (Array.isArray(json) ? json : []);
     const now = Date.now();
     const windowMs = 14 * 24 * 60 * 60 * 1000;
 
     return data
       .filter((c: any) => {
-        const startMs = new Date(c.start_utc_tz || c.start_timestamp || c.start_time).getTime();
-        return !isNaN(startMs) && (startMs > now || now - startMs < windowMs);
+        if (!c) return false;
+        const rawStart = c.start_utc_tz || c.start_timestamp || c.start_time;
+        if (!rawStart) return false;
+        const startMs = new Date(rawStart).getTime();
+        return Number.isFinite(startMs) && startMs > 0 && (startMs > now || now - startMs < windowMs);
       })
       .map((c: any) => {
         const startMs = new Date(c.start_utc_tz || c.start_timestamp || c.start_time).getTime();
-        const endMs = new Date(c.end_utc_tz || c.end_timestamp || c.end_time).getTime();
-        const durationMs = (!isNaN(endMs) && endMs > startMs) ? (endMs - startMs) : 7200000;
+        const rawEnd = c.end_utc_tz || c.end_timestamp || c.end_time;
+        const endMs = rawEnd ? new Date(rawEnd).getTime() : NaN;
+        const durationMs = (Number.isFinite(endMs) && endMs > startMs) ? (endMs - startMs) : 7200000;
+        const title = c.title || c.name || "HackerEarth Challenge";
 
         return {
-          id: `he-${c.id || c.title}`,
+          id: sanitizeFirestoreDocId(`he-${c.id || title}`),
           platform: "HackerEarth" as const,
-          title: c.title || c.name,
+          title,
           startMs,
           durationMs,
           url: c.url || c.challenge_type_url || `https://www.hackerearth.com/challenges/`,
@@ -456,12 +452,21 @@ export async function syncContestsIfNeeded(force: boolean = false): Promise<Cont
   // 3. First fetch of starting day or DB empty: fetch external platforms & save to DB
   console.info(`[contests-service] Fetching contests on starting day (${todayIso}) and saving to DB...`);
   const fresh = await syncContestsToFirestore();
-  serverMemoryCache = {
-    date: todayIso,
-    fetchedAtMs: nowMs,
-    contests: fresh,
-  };
-  return fresh;
+  if (fresh.length > 0) {
+    serverMemoryCache = {
+      date: todayIso,
+      fetchedAtMs: nowMs,
+      contests: fresh,
+    };
+    return fresh;
+  }
+
+  // Fallback to previously stored Firestore contests or stale memory cache rather than blanking the UI
+  const storedFallback = await getContestsFromFirestore();
+  if (storedFallback.length > 0) {
+    return storedFallback;
+  }
+  return serverMemoryCache?.contests ?? [];
 }
 
 export async function getContestsFromFirestore(): Promise<Contest[]> {

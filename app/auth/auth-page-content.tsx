@@ -10,6 +10,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
   updateProfile,
@@ -28,7 +29,6 @@ import { Loader2, Check, X, User as UserIcon, AtSign, Mail, Lock, Sparkles } fro
 import { enableGuestMode } from "@/lib/guest-data";
 import {
   claimUsername,
-  getEmailByUsername,
   isUsernameAvailable,
   loadOwnerProfile,
   normalizeUsername,
@@ -164,20 +164,29 @@ export function AuthPageContent() {
 
     setBusy(true);
     try {
-      let targetEmail = identifier;
-      // If identifier doesn't contain '@', resolve it as a username
+      let signedInUser: User;
+      // If identifier doesn't contain '@', authenticate via server-side custom token
+      // so account email addresses are never exposed to unauthenticated clients.
       if (!identifier.includes("@")) {
-        const resolved = await getEmailByUsername(identifier);
-        if (!resolved) {
-          toast.error("No account found with that username.");
+        const res = await fetch("/api/auth/username-signin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: identifier, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.customToken) {
+          toast.error(data?.error || "Invalid username or password.");
           setBusy(false);
           return;
         }
-        targetEmail = resolved;
+        const cred = await signInWithCustomToken(auth, data.customToken);
+        signedInUser = cred.user;
+      } else {
+        const cred = await signInWithEmailAndPassword(auth, identifier, password);
+        signedInUser = cred.user;
       }
 
-      const cred = await signInWithEmailAndPassword(auth, targetEmail, password);
-      await proceedAfterAuth(cred.user, {
+      await proceedAfterAuth(signedInUser, {
         title: "Welcome back! Thanks for logging in to our website.",
         description: "Ready to solve today's DSA problems?",
       });
@@ -249,11 +258,16 @@ export function AuthPageContent() {
       } catch {}
 
       // Automatically send 2 welcome & platform feature guide emails upon registration
-      fetch("/api/send-email/onboarding", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmedEmail, name: trimmedName, username: u }),
-      }).catch((err) => console.warn("Onboarding emails trigger error:", err));
+      cred.user.getIdToken().then((idToken) => {
+        fetch("/api/send-email/onboarding", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ email: trimmedEmail, name: trimmedName, username: u }),
+        }).catch((err) => console.warn("Onboarding emails trigger error:", err));
+      }).catch(() => {});
 
       await proceedAfterAuth(cred.user, {
         title: "Account created successfully! 🎉",
@@ -345,15 +359,20 @@ export function AuthPageContent() {
 
         // Trigger the 2 onboarding emails for Google registered user automatically!
         if (userEmail) {
-          fetch("/api/send-email/onboarding", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: userEmail,
-              name: userDisplayName,
-              username: finalUsername || candidateHandle,
-            }),
-          }).catch((err) => console.warn("Google onboarding emails trigger error:", err));
+          cred.user.getIdToken().then((idToken) => {
+            fetch("/api/send-email/onboarding", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${idToken}`,
+              },
+              body: JSON.stringify({
+                email: userEmail,
+                name: userDisplayName,
+                username: finalUsername || candidateHandle,
+              }),
+            }).catch((err) => console.warn("Google onboarding emails trigger error:", err));
+          }).catch(() => {});
         }
       }
 
@@ -382,21 +401,15 @@ export function AuthPageContent() {
       toast.error("Enter your email or username above first, then click Forgot password.");
       return;
     }
+    if (!identifier.includes("@")) {
+      toast.error("Please enter your registered email address to reset your password.");
+      return;
+    }
     setBusy(true);
     try {
-      let targetEmail = identifier;
-      if (!identifier.includes("@")) {
-        const resolved = await getEmailByUsername(identifier);
-        if (!resolved) {
-          toast.error("No account found with that username.");
-          setBusy(false);
-          return;
-        }
-        targetEmail = resolved;
-      }
-      await sendPasswordResetEmail(auth, targetEmail);
+      await sendPasswordResetEmail(auth, identifier);
       setResetSent(true);
-      toast.success(`Reset email sent to ${targetEmail} — check your inbox.`);
+      toast.success(`Reset email sent to ${identifier} — check your inbox.`);
     } catch (e) {
       toast.error(authErrorMessage(e));
     } finally {

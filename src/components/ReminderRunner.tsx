@@ -104,11 +104,15 @@ export function ReminderRunner() {
         }
 
         for (const rem of dueReminders) {
-          if (targetEmail && settings.emailEnabled) {
+          if (targetEmail && settings.emailEnabled && auth.currentUser) {
             try {
+              const idToken = await auth.currentUser.getIdToken();
               await fetch("/api/send-email", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${idToken}`,
+                },
                 body: JSON.stringify({
                   email: targetEmail,
                   subject: `🔔 DSA Topic Revision Reminder: ${rem.topic}`,

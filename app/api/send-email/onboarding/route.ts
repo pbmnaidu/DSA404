@@ -1,16 +1,49 @@
 import { NextResponse } from "next/server";
 import { sendEmail } from "@/lib/email";
+import { extractBearerToken, verifyIdToken } from "@/integrations/firebase/admin.server";
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 export async function POST(req: Request) {
   try {
+    const idToken = extractBearerToken(req.headers.get("authorization"));
+    if (!idToken) {
+      return NextResponse.json({ error: "Unauthorized: Missing Bearer token" }, { status: 401 });
+    }
+
+    let decoded;
+    try {
+      decoded = await verifyIdToken(idToken);
+    } catch {
+      return NextResponse.json({ error: "Unauthorized: Invalid or expired token" }, { status: 401 });
+    }
+
     const { email, name, username } = await req.json();
-    const recipient = email?.trim();
+    const tokenEmail = decoded.email?.trim().toLowerCase() || "";
+    const recipient = (typeof email === "string" ? email.trim().toLowerCase() : "") || tokenEmail;
     if (!recipient) {
       return NextResponse.json({ error: "Missing recipient email" }, { status: 400 });
     }
 
-    const displayName = name || username || "Learner";
-    const handle = username ? `@${username}` : "DSA Student";
+    if (!tokenEmail || recipient !== tokenEmail) {
+      return NextResponse.json(
+        { error: "Forbidden: Onboarding email can only be sent to your authenticated email" },
+        { status: 403 }
+      );
+    }
+
+    const rawName = (typeof name === "string" ? name.trim() : "") || (typeof username === "string" ? username.trim() : "") || "Learner";
+    const rawUsername = typeof username === "string" ? username.trim().slice(0, 30) : "";
+    const displayName = escapeHtml(rawName.slice(0, 80));
+    const safeUsername = escapeHtml(rawUsername);
+    const handle = safeUsername ? `@${safeUsername}` : "DSA Student";
 
     // ── EMAIL 1: Welcome & Greeting Email ──
     const subject1 = `Welcome to DSA⁴⁰⁴, ${displayName}! 🚀`;
@@ -180,7 +213,7 @@ Save/Print this guide as a PDF for offline reference anytime!
     <div class="feature-item">
       <div class="feature-title">Live Portfolio & Multi-Platform Integration</div>
       <ul>
-        <li>Your shareable live profile link: <strong style="color: #38bdf8;">/profile/${username || "your_handle"}</strong></li>
+        <li>Your shareable live profile link: <strong style="color: #38bdf8;">/profile/${safeUsername || "your_handle"}</strong></li>
         <li>Connect handles for <strong>LeetCode</strong>, <strong>Codeforces</strong>, <strong>CodeChef</strong>, <strong>AtCoder</strong>, <strong>HackerRank</strong>, <strong>GeeksforGeeks (GFG)</strong>, and <strong>GitHub</strong>.</li>
         <li>Showcases live submission heatmaps, LeetCode widget, GitHub contribution heatmap, streaks, solved breakdown, and earned badges.</li>
         <li>Customize profile bio, avatar, background banner, career goal, and contact email link.</li>
