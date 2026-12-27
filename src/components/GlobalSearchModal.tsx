@@ -16,6 +16,7 @@ import {
  CalendarDays,
  Trophy,
  Flame,
+ Users,
  Settings,
  ExternalLink,
  ChevronRight,
@@ -106,6 +107,13 @@ const FEATURE_ITEMS: DeepNavItem[] = [
  icon: Trophy,
  desc: "Live CP contest schedules for LeetCode, Codeforces, CodeChef & AtCoder",
  keywords: ["contests", "competition", "codeforces", "leetcode contest", "cp"],
+ },
+ {
+ label: "Study Circles",
+ href: "/study-circles",
+ icon: Users,
+ desc: "Create or join study groups with real-time chat, code exchange & question links",
+ keywords: ["study circles", "study groups", "groups", "chat", "code", "invite"],
  },
  {
  label: "Progress & Streak Badges",
