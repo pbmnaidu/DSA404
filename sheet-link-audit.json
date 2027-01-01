@@ -1,0 +1,132 @@
+{
+  "scope": "Source-only URL structure and platform checks. Availability and problem identity require manual verification.",
+  "primaryOrInvalidFindings": [],
+  "secondarySearchLinkCount": 1235,
+  "secondarySearchExamples": [
+    {
+      "sheet": "core404",
+      "id": "LR-001",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Read%20and%20Print%20a%20Number"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-002",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Basic%20Data%20Types"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-003",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Basic%20Arithmetic%20Operations"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-004",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Check%20Even%20or%20Odd"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-005",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Find%20Largest%20of%20Three%20Numbers"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-006",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Print%20Numbers%20from%201%20to%20N"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-007",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Sum%20of%20First%20N%20Natural%20Numbers"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-008",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Pattern%20Printing"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-009",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Functions%20in%20Programming"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-010",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Array%20Traversal"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-011",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20String%20Traversal"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-012",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Count%20Digits%20in%20a%20Number"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-013",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Sum%20of%20Digits"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-014",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Time%20and%20Space%20Complexity%20Basics"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-015",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Prime%20Factors"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-016",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Closest%20Number"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-017",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Euler's%20Totient"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-018",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Kth%20Set%20Bit"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-019",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Only%20set%20bit"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-020",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20nCr"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-021",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Check%20if%20a%20Number%20is%20Prime"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-022",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20GCD%20of%20Two%20Numbers"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-023",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20LCM%20of%20Two%20Numbers"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-024",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Count%20Set"
+    },
+    {
+      "sheet": "core404",
+      "id": "LR-025",
+      "link": "https://duckduckgo.com/?q=%5C%5Cgeeksforgeeks%20Count%20Primes%20%E2%80%94%20Sieve%20of%20Eratosthenes"
+    }
+  ]
+}

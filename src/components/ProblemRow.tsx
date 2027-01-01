@@ -106,8 +106,7 @@ export function ProblemRow({
  const submission = submissions[problem.name];
 
  const handleSaveCode = async (code: string, link: string, keyPoints: string) => {
- const effectiveLink = link.trim() || getCanonicalProblemLink(problem.name) || problem.link || "";
- await submitCode(problem.name, code, effectiveLink, keyPoints, topic, dayNumber, section, problem.difficulty);
+ await submitCode(problem.name, code, link.trim(), keyPoints, topic, dayNumber, section, problem.difficulty, problem.platform, problem.link);
  setJustDone(true);
  window.setTimeout(() => setJustDone(false), 400);
  onToggle?.(true);
@@ -192,7 +191,7 @@ export function ProblemRow({
  </button>
  {(() => {
  // Derive the actual platform label and canonical link
- const url = getCanonicalProblemLink(problem.name) ?? problem.link;
+ const url = problem.link || getCanonicalProblemLink(problem.name);
  const hasValidLink = Boolean(url && url.startsWith("http") && !url.includes("undefined"));
 
  if (hasValidLink) {

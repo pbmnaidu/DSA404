@@ -14,6 +14,15 @@ interface PlatformConnectCardProps {
  onConnect: (platform: PlatformId, username: string) => void;
  existingPlatforms: Record<string, string>;
 }
+const EXAMPLES: Record<string, string> = {
+  leetcode: "https://leetcode.com/u/yourhandle/",
+  codechef: "https://www.codechef.com/users/yourhandle",
+  codeforces: "https://codeforces.com/profile/yourhandle",
+  github: "https://github.com/yourhandle",
+  hackerrank: "https://www.hackerrank.com/profile/yourhandle",
+  gfg: "https://www.geeksforgeeks.org/user/yourhandle",
+  atcoder: "https://atcoder.jp/users/yourhandle",
+};
 
 export function PlatformConnectCard({ onConnect, existingPlatforms }: PlatformConnectCardProps) {
  const [inputUrl, setInputUrl] = useState("");
@@ -75,20 +84,19 @@ export function PlatformConnectCard({ onConnect, existingPlatforms }: PlatformCo
  let finalUsername = adapter ? adapter.extractUsername(rawVal) : (detection.username || rawVal);
  finalUsername = (finalUsername || "").replace(/^@+/, "").trim();
 
- if (!finalUsername) {
+ if (!finalUsername || !/^[a-zA-Z0-9_.-]+$/.test(finalUsername) || /\s/.test(finalUsername) || finalUsername.includes("://")) {
  toast.error("Please enter a valid username or profile URL");
  return;
  }
 
  onConnect(finalPlatform, finalUsername);
  setDetectedText("");
- toast.success(`Saved ${finalPlatform.toUpperCase()} profile link (${finalUsername})!`);
  };
 
  const existingLink = existingPlatforms[selectedPlatform];
 
  return (
- <form onSubmit={handleSubmit} className="rounded-lg border border-border bg-card p-6 shadow-sm space-y-4">
+ <form id="connect-platform" onSubmit={handleSubmit} className="rounded-lg border border-border bg-card p-6 shadow-sm space-y-4">
  <div className="flex items-center justify-between border-b border-border pb-3">
  <div className="flex items-center gap-2">
  <Link2 className="size-5 text-primary" />
@@ -119,7 +127,7 @@ export function PlatformConnectCard({ onConnect, existingPlatforms }: PlatformCo
  <Input
  value={inputUrl}
  onChange={handleInputChange}
- placeholder="e.g. codechef.com/users/handle, leetcode.com/u/handle, or handle"
+ placeholder={EXAMPLES[selectedPlatform] || "Enter your handle"}
  className="bg-background border-border rounded-lg text-xs h-10"
  />
  <Button type="submit" size="sm" className="h-10 rounded-lg px-4 gap-1.5 shrink-0 font-bold">

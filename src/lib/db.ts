@@ -1,9 +1,12 @@
 import { createClient } from "@/integrations/supabase/client";
-import type { Day } from "./types";
+import type { Day, StudySession } from "./types";
 import { SCHEMA_VERSION } from "./types";
 import { DEFAULT_DAILY_COUNTS, type DailyCounts, rebalanceRemaining, seedDays, START_DATE, todayIso, addDays } from "./plan";
 import { getCanonicalProblemLink, normalizePlatformName, getProblemMetadata } from "./problems";
-import { loadSettings } from "./settings";
+import { loadSettings, saveSettings } from "./settings";
+import { getCustomSheet } from "./custom-sheets";
+import { customSheetSections } from "./custom-sheet-model";
+import { reconcileCustomPlan } from "./custom-sheet-plan";
 import {
  isGuestUser,
  getGuestPlan,
@@ -16,12 +19,34 @@ import {
  saveGuestCodeSubmission,
  removeGuestCodeSubmission,
  getGuestScheduleEvents,
+ getGuestStudySessions,
+ saveGuestStudySession,
+ getGuestSheetPlan,
+ saveGuestSheetPlan,
 } from "./guest-data";
 
 export interface PlanMeta {
  startDate: string;
  lastActiveDate: string;
  lastSyncedAt: string;
+}
+
+export async function loadStudySessions(userId: string): Promise<StudySession[]> {
+ if (isGuestUser(userId)) return getGuestStudySessions();
+ const { data, error } = await supabase.from("study_sessions")
+  .select("id, minutes, started_at, topic, pattern_id, sheet_id")
+  .eq("user_id", userId).order("started_at", { ascending: false });
+ if (error) throw new Error(`Could not load study time: ${error.message}`);
+ return (data || []).map((row: any) => ({ id: row.id, minutes: row.minutes, startedAt: row.started_at, topic: row.topic, patternId: row.pattern_id, sheetId: row.sheet_id }));
+}
+
+export async function logStudySession(userId: string, input: Omit<StudySession, "id" | "startedAt"> & { startedAt?: string }): Promise<StudySession> {
+ const session: StudySession = { id: toValidUuid(), startedAt: input.startedAt || new Date().toISOString(), ...input };
+ if (session.minutes <= 0 || !Number.isFinite(session.minutes)) throw new Error("Study time must be greater than zero.");
+ if (isGuestUser(userId)) { saveGuestStudySession(session); return session; }
+ const { data, error } = await supabase.from("study_sessions").insert({ id: session.id, user_id: userId, minutes: session.minutes, started_at: session.startedAt, topic: session.topic || null, pattern_id: session.patternId || null, sheet_id: session.sheetId || null }).select("id, minutes, started_at, topic, pattern_id, sheet_id").single();
+ if (error) throw new Error(`Could not save study time: ${error.message}`);
+ return { id: data.id, minutes: data.minutes, startedAt: data.started_at, topic: data.topic, patternId: data.pattern_id, sheetId: data.sheet_id };
 }
 
 export interface CustomLink { label: string; url: string; }
@@ -311,7 +336,7 @@ function stripUndefined<T>(value: T): T {
 }
 
 function snapshotToSubmission(p: CompletedProblemSnapshot): CodeSubmission {
- const link = p.submissionLink || p.link || getCanonicalProblemLink(p.name) || "";
+ const link = p.submissionLink || "";
  return {
  name: p.name,
  platform: p.platform,
@@ -333,7 +358,7 @@ function mapSubmissionRow(row: any): CodeSubmission {
  difficulty: row.difficulty || "Unknown",
  code: row.code || "",
  link: row.submission_link || row.problem_link || getCanonicalProblemLink(row.problem_name) || "",
- submissionLink: row.submission_link || row.problem_link || "",
+ submissionLink: row.submission_link || "",
  keyPoints: row.key_points || "",
  submittedAt: row.submitted_at || row.updated_at || new Date().toISOString(),
  topic: row.topic || undefined,
@@ -444,7 +469,9 @@ export async function seedPlan(userId: string, startDate?: string, counts?: Dail
   const effectiveCounts = counts || DEFAULT_DAILY_COUNTS;
   const effectiveSheet = sheetId || "core404";
 
-  let days = seedDays(effectiveStartDate, effectiveSheet);
+  const customSections = effectiveSheet.startsWith("custom-")
+    ? customSheetSections(await getCustomSheet(userId, effectiveSheet)) : undefined;
+  let days = seedDays(effectiveStartDate, effectiveSheet, customSections);
   days = rebalanceRemaining(days, effectiveCounts, effectiveStartDate);
   days.forEach((d) => {
     d.id = toValidUuid(d.id);
@@ -546,8 +573,8 @@ export async function recordCodeSubmission(uid: string, p: { name: string; platf
  platform: p.platform,
  difficulty: p.difficulty,
  code: p.code || "",
- link: p.submissionLink || p.link || getCanonicalProblemLink(p.name) || "",
- submissionLink: p.submissionLink || p.link || "",
+ link: p.submissionLink || "",
+ submissionLink: p.submissionLink || "",
  keyPoints: p.keyPoints || "",
  submittedAt: dateIso,
  topic: p.topic,
@@ -557,7 +584,7 @@ export async function recordCodeSubmission(uid: string, p: { name: string; platf
  }
 
  const effectiveLink = p.link || getCanonicalProblemLink(p.name) || "";
- const submissionLink = p.submissionLink || effectiveLink;
+ const submissionLink = p.submissionLink || "";
  const submittedAt = dateIso || new Date().toISOString();
  const snapshot: CompletedProblemSnapshot = {
  name: p.name,
@@ -736,6 +763,8 @@ export async function saveBannerBase64(uid: string, b64: string): Promise<string
 export async function saveSequence(userId: string, days: Day[]) {
   if (isGuestUser(userId)) {
     saveGuestPlan(days);
+    const settings = await loadSettings(userId);
+    saveGuestSheetPlan(settings.activeSheet || "core404", days);
     return;
   }
   const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -747,56 +776,50 @@ export async function saveSequence(userId: string, days: Day[]) {
   const verifiedUid = authData.user.id;
   await deleteAllDays(verifiedUid);
   await writeAllDays(verifiedUid, days);
+  const { data: settings } = await supabase.from("user_settings").select("active_sheet, start_date").eq("user_id", verifiedUid).maybeSingle();
+  if (settings?.active_sheet) {
+    await supabase.from("sheet_plans").upsert({ user_id: verifiedUid, sheet_id: settings.active_sheet, days, start_date: settings.start_date || todayIso() }, { onConflict: "user_id,sheet_id" });
+  }
 }
 
 export async function switchUserSheet(userId: string, sheetId: string, ignoredOldStartDate?: string): Promise<{ days: Day[]; meta: PlanMeta }> {
-  const completed = await getCompletedProblems(userId);
-  const submissions = await loadCodeSubmissions(userId);
-  const completedNames = new Set([
-    ...completed.map(c => c.name),
-    ...Object.keys(submissions)
-  ]);
-  
-  const dummyDays = seedDays(todayIso(), sheetId);
-  let daysCompleted = 0;
-  for (const d of dummyDays) {
-    if (d.problems.length > 0 && d.problems.every(p => completedNames.has(p.name))) {
-      daysCompleted++;
-    } else {
-      break;
-    }
+  const customSections = sheetId.startsWith("custom-")
+    ? customSheetSections(await getCustomSheet(userId, sheetId)) : undefined;
+  if (sheetId === "love_babbar") throw new Error("This sheet is no longer available.");
+  const current = await loadPlan(userId);
+  const currentSheet = current.sheetId || "core404";
+  const startDate = current.meta.startDate || ignoredOldStartDate || todayIso();
+  if (isGuestUser(userId)) {
+    saveGuestSheetPlan(currentSheet, current.days);
+    const prior = getGuestSheetPlan(sheetId);
+    const fresh = seedDays(startDate, sheetId, customSections);
+    const next = prior ? (customSections ? reconcileCustomPlan(fresh, prior) : prior) : fresh;
+    saveGuestPlan(next);
+    saveGuestSheetPlan(sheetId, next);
+    await saveSettings(userId, { activeSheet: sheetId });
+    return { days: next, meta: { ...current.meta, startDate, lastSyncedAt: new Date().toISOString() } };
   }
-  
-  const idealStartDate = addDays(todayIso(), -daysCompleted);
-
-  let counts;
-  if (!isGuestUser(userId)) {
-    const settings = await loadSettings(userId);
-    counts = settings.counts;
-    await supabase.from("user_settings").upsert({ user_id: userId, active_sheet: sheetId }, { onConflict: "user_id" });
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth?.user?.id || userId;
+  const { error: snapshotError } = await supabase.from("sheet_plans").upsert({ user_id: uid, sheet_id: currentSheet, days: current.days, start_date: startDate }, { onConflict: "user_id,sheet_id" });
+  if (snapshotError) throw new Error(`Could not preserve ${currentSheet} progress: ${snapshotError.message}`);
+  const { data: saved, error: savedError } = await supabase.from("sheet_plans").select("days, start_date").eq("user_id", uid).eq("sheet_id", sheetId).maybeSingle();
+  if (savedError) throw new Error(`Could not restore ${sheetId} progress: ${savedError.message}`);
+  const settings = await loadSettings(uid);
+  const fresh = () => rebalanceRemaining(seedDays(startDate, sheetId, customSections), settings.counts, startDate);
+  const prior = saved?.days as Day[] | null;
+  const next = prior ? (customSections ? reconcileCustomPlan(fresh(), prior) : prior) : fresh();
+  try {
+    await deleteAllDays(uid);
+    await writeAllDays(uid, next);
+    const { error: activeError } = await supabase.from("user_settings").upsert({ user_id: uid, active_sheet: sheetId }, { onConflict: "user_id" });
+    if (activeError) throw activeError;
+    await supabase.from("sheet_plans").upsert({ user_id: uid, sheet_id: sheetId, days: next, start_date: saved?.start_date || startDate }, { onConflict: "user_id,sheet_id" });
+  } catch (error) {
+    await deleteAllDays(uid); await writeAllDays(uid, current.days);
+    throw error;
   }
-
-  const result = await seedPlan(userId, idealStartDate, counts, sheetId);
-  
-  let changed = false;
-  result.days.forEach((day) => {
-    day.problems.forEach((p) => {
-      if (completedNames.has(p.name)) {
-        p.done = true;
-        changed = true;
-      }
-    });
-  });
-
-  if (changed) {
-    if (isGuestUser(userId)) {
-      saveGuestPlan(result.days);
-    } else {
-      await writeAllDays(userId, result.days);
-    }
-  }
-
-  return result;
+  return { days: next, meta: { startDate: saved?.start_date || startDate, lastActiveDate: current.meta.lastActiveDate, lastSyncedAt: new Date().toISOString() } };
 }
 
 // Aliases to avoid breaking existing imports

@@ -632,7 +632,7 @@ function FeatureWalkthrough() {
  bullets: [
  `${REAL_TOTAL_PROBLEMS} Core 404 problems + ${REAL_PRACTICE_PROBLEMS_COUNT} extra practice problems in one searchable table`,
  "Filter by platform (LeetCode, GFG, HackerRank, CodeStudio), difficulty, or sheet",
- "Sheets: NeetCode 150 · Blind 75 · Love Babbar 450 · Top Interview 150 · GFG Must-Do",
+ "Sheets: NeetCode 150 · Blind 75 · Top Interview 150 · GFG Must-Do",
  "Verified direct links — no search-fallback guessing; problems with unconfirmed links are flagged",
  "Mark problems done and track completions across all sheets independently",
  ],

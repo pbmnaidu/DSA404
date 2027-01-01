@@ -100,7 +100,7 @@ export function isMobileDevice(): boolean {
  * - On Laptop / Desktop: OpenAI's desktop application protocol (chatgpt://) does not support pre-filling prompts
  * via query parameters, leaving users with an empty chat box. Therefore on laptop/desktop,
  * we redirect directly to the ChatGPT website (https://chatgpt.com/?q=...) where the prompt is automatically
- * loaded into the input field, and also copy the prompt to the clipboard for instant access.
+ * loaded into the input field.
  */
 export function openChatGPTUrl(url: string): void {
  if (typeof window === 'undefined') return;
@@ -110,20 +110,6 @@ export function openChatGPTUrl(url: string): void {
 
  // ─── LAPTOP / DESKTOP FLOW ──────────────────────────────────────────────
  if (!isMobile) {
- let promptText = '';
- try {
- const parsed = new URL(url, window.location.origin);
- promptText = parsed.searchParams.get('q') || '';
- } catch {
- const match = url.match(/[?&]q=([^&]+)/);
- if (match) promptText = decodeURIComponent(match[1]);
- }
-
- // Automatically copy prompt to user's clipboard for instant convenience
- if (promptText && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
- navigator.clipboard.writeText(promptText).catch(() => {});
- }
-
  // Ensure URL is a web URL (https://)
  let webUrl = url;
  if (webUrl.startsWith('chatgpt://')) {
@@ -132,7 +118,7 @@ export function openChatGPTUrl(url: string): void {
 
  // Open directly in a new browser tab
  window.open(webUrl, '_blank', 'noopener,noreferrer');
- toast.success('Opening ChatGPT in browser (Prompt loaded & copied to clipboard!)', {
+ toast.success('Opening ChatGPT in browser with the selected prompt', {
  duration: 3000,
  });
  return;

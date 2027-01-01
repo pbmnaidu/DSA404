@@ -29,6 +29,8 @@ import { Slider } from "@/components/ui/slider";
 import { PasswordInput } from "@/components/PasswordInput";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CURATED_SHEETS, getSheetMeta, type SheetMeta } from "@/lib/sheets-data";
+import { useCustomSheets, customSheetMeta } from "@/hooks/useCustomSheets";
+import Link from "next/link";
 import { LegalDisclaimerModal } from "@/components/LegalDisclaimerModal";
 import { Scale, ShieldCheck } from "lucide-react";
 import {
@@ -115,7 +117,9 @@ export default function SettingsPage() {
 
  const [switchingSheetId, setSwitchingSheetId] = useState<string | null>(null);
  const currentSheetId = settings?.activeSheet || (activeSheet !== "core404" ? activeSheet : "core404");
- const activeMeta = getSheetMeta(currentSheetId);
+ const customSheets = useCustomSheets(userId);
+ const activeCustom = customSheets.find(s => s.id === currentSheetId);
+ const activeMeta = activeCustom ? customSheetMeta(activeCustom) : getSheetMeta(currentSheetId);
 
  const [ghConfig, setGhConfig] = useState<GitHubSyncConfig | null>(null);
 
@@ -132,11 +136,11 @@ export default function SettingsPage() {
  if (sheetId === currentSheetId) return;
  setSwitchingSheetId(sheetId);
  try {
- await update({ activeSheet: sheetId });
  await switchSheet(sheetId);
+ await update({ activeSheet: sheetId });
  const targetMeta = getSheetMeta(sheetId);
  toast.success(`Switched to ${targetMeta.name}!`, {
- description: `Your roadmap and daily plan have been re-seeded with ${targetMeta.problemCount} problems across ${targetMeta.topicCount} topics.`
+ description: `Your previous sheet plan, notes, and completions were preserved. This sheet uses the canonical roadmap order.`
  });
  } catch (err: any) {
  toast.error("Failed to switch sheet", {
@@ -422,6 +426,7 @@ export default function SettingsPage() {
  </div>
 
  <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+ {activeMeta.excelFile && (
  <Button
  onClick={promptInstall}
  size="sm"
@@ -429,7 +434,7 @@ export default function SettingsPage() {
  >
  <ChromeIcon className="size-3.5" />
  Install App
- </Button>
+ </Button>)}
  <Button
  onClick={() => setIsModalOpen(true)}
  variant="outline"
@@ -529,6 +534,10 @@ export default function SettingsPage() {
  </div>
  </div>
 
+ <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+   <div><h3 className="font-semibold">Custom sheets</h3><p className="text-sm text-muted-foreground">Create and follow your own problem lists.</p></div>
+   <Button asChild variant="outline"><Link href="/custom-sheets">Manage custom sheets</Link></Button>
+ </div>
  {/* Curated Sheets Grid */}
  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
  {CURATED_SHEETS.map((sheet) => {

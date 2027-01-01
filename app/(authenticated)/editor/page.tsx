@@ -126,14 +126,12 @@ function EditorPageInner() {
   const [stdin, setStdin] = useState("");
   const [compiling, setCompiling] = useState(false);
   const [compileResult, setCompileResult] = useState<CompileResult | null>(null);
-  const [lastRunCode, setLastRunCode] = useState<string>("");
-  const isCodeUnchangedSinceLastRun = code.trim() === lastRunCode;
-  const canSubmit = (compileResult?.code === 0 && !compileResult.stderr) || isCodeUnchangedSinceLastRun;
+  const [lastRunSignature, setLastRunSignature] = useState<string>("");
+  const canSubmit = JSON.stringify([code, language, stdin]) === lastRunSignature;
 
   useEffect(() => {
-    if (existingSubmission?.code) {
-      setCode(existingSubmission.code);
-    }
+    const draft = localStorage.getItem(`draft_code_${problem.name}`);
+    if (draft || existingSubmission?.code) setCode(draft || existingSubmission!.code);
   }, [existingSubmission, problem.name]);
 
   const currentLang = LANGUAGES.find((l) => l.id === language) || LANGUAGES[0];
@@ -152,12 +150,14 @@ function EditorPageInner() {
       return;
     }
     setCompiling(true);
+    setLastRunSignature("");
+    const signature = JSON.stringify([code, language, stdin]);
     setCompileResult(null);
     try {
       const result = await executeCode(language, code, stdin);
       setCompileResult(result);
       if (result.code === 0 && !result.stderr) {
-        setLastRunCode(code.trim());
+        setLastRunSignature(signature);
         toast.success("Compiled and ran successfully.");
       }
       else toast.error("Compilation or execution failed. Fix the errors before submitting.");
@@ -180,7 +180,7 @@ function EditorPageInner() {
     }
     setSubmitting(true);
     try {
-      await submitCode(problem.name, code, problem.link || "");
+      await submitCode(problem.name, code, "");
       if (plan) {
         const day = plan.days.find(d => d.problems.some(p => p.name === problem.name));
         if (day) {
@@ -191,7 +191,8 @@ function EditorPageInner() {
           }));
         }
       }
-      toast.success(`Solution for "${problem.name}" submitted!`);
+      localStorage.removeItem(`draft_code_${problem.name}`);
+      toast.success(`Completion for "${problem.name}" self-reported.`);
       if (window.history.length > 1) {
         router.back();
       } else {
@@ -234,7 +235,7 @@ function EditorPageInner() {
               className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 transition-colors shadow-sm"
             >
               {submitting && <Loader2 size={13} className="animate-spin" />}
-              Submit Solution
+              Save & Self-report Complete
             </button>
            )}
         </div>
@@ -330,6 +331,7 @@ function EditorPageInner() {
                 value={code}
                 onChange={(value) => {
                   setCode(value);
+                  localStorage.setItem(`draft_code_${problem.name}`, value);
                   setCompileResult(null);
                 }}
                 language={language}

@@ -1,5 +1,6 @@
 import { SECTIONS, type SeedProblem } from "./a2z-data";
 import { getSectionsForSheet, getSheetMeta, CURATED_SHEETS } from "./sheets-data";
+import type { CoreSection } from "./master-problems";
 import type { ChecklistItem, Day, Difficulty, Problem } from "./types";
 
 export const START_DATE = "2026-08-01";
@@ -207,9 +208,9 @@ function interleaveWeeklyRevision(
  return days;
 }
 
-export function seedDays(startDate = START_DATE, sheetId = "core404"): Day[] {
- const sections = getSectionsForSheet(sheetId);
- const alloc = dayAllocationForSections(sections);
+export function seedDays(startDate = START_DATE, sheetId = "core404", customSections?: CoreSection[]): Day[] {
+ const sections = customSections || getSectionsForSheet(sheetId);
+ const alloc = dayAllocationForSections(sections, Math.max(BASE_DAYS, sections.length));
  const contentDays: Omit<Day, "dayNumber" | "date">[] = [];
 
  sections.forEach((section, si) => {

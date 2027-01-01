@@ -90,36 +90,35 @@ interface NavItem {
 const NAV: NavItem[] = [
  { to: "/today", label: "Today", icon: Sparkles, group: "learn", hint: "Your daily workspace — today's topic, problems, and streak." },
  { to: "/weeks", label: "Roadmap", icon: CalendarRange, group: "learn", hint: "Your 17-week learning roadmap with day-by-day progress." },
- { to: "/topics", label: "Topics", icon: LayoutGrid, group: "learn", hint: "All 42 Core 404 topics. Expand, track, and skip topics." },
- { to: "/problems", label: "Problems", icon: Code2, group: "practice", hint: "838+ problems — filter by platform, difficulty, or sheet." },
+ { to: "/topics", label: "Topics", icon: LayoutGrid, group: "learn", hint: "Explore topics and progress for each sheet." },
+ { to: "/problems", label: "Problems", icon: Code2, group: "practice", hint: "Filter by platform, difficulty, or sheet." },
  { to: "/review", label: "Review", icon: BookmarkCheck, group: "practice", hint: "Problems flagged for revision, sorted by day and section." },
  { to: "/backlog", label: "Backlog", icon: CalendarDays, group: "practice", hint: "Past incomplete days. Catch up at your own pace." },
  { to: "/progress", label: "Progress", icon: BarChart3, group: "track", hint: "Streaks, badges, weekly charts, and solving progress." },
  { to: "/contests", label: "Contests", icon: Trophy, group: "compete", hint: "Live, upcoming & past contests from 5 platforms." },
  { to: "/study-circles", label: "Study Circles", icon: Users, group: "compete", hint: "Create or join study groups with real-time chat, code exchange & question links." },
  { to: "/editor", label: "Editor", icon: Code2, group: "learn", hint: "Live code editor with compile, input, output, and submission." },
- { to: "/messages", label: "Messages", icon: MessageSquare, group: "coach", hint: "Platform announcements and broadcast alerts." },
+ { to: "/messages", label: "Announcements & Feedback", icon: MessageSquare, group: "coach", hint: "Read updates and send feedback." },
+ { to: "/custom-sheets", label: "Custom sheets", icon: FolderGit2, group: "account", hint: "Create and follow your own problem lists." },
+ { to: "/coverage", label: "Patterns & Weak Areas", icon: LayoutGrid, group: "track", hint: "Explore coverage and revisit weaker patterns." },
  { to: "/profile", label: "Profile", icon: UserCircle2, group: "account", hint: "Your avatar, bio, and coding platform handles." },
  { to: "/settings", label: "Settings", icon: Settings, group: "account", hint: "Adjust pace, schedule, notifications, and theme." },
  { to: "/guide", label: "Guide", icon: BookOpen, group: "account", hint: "A complete guide to every DSA⁴⁰⁴ feature and workflow." },
 ] as const;
 
+const PRIMARY_ROUTES = ["/today", "/problems", "/editor", "/review", "/progress"];
 const NAV_GROUPS: { key: string; label: string; items: NavItem[] }[] = [
- { key: "learn", label: "Learn", items: NAV.filter((n) => n.group === "learn") },
- { key: "practice", label: "Practice", items: NAV.filter((n) => n.group === "practice") },
- { key: "track", label: "Track", items: NAV.filter((n) => n.group === "track") },
- { key: "compete", label: "Compete", items: NAV.filter((n) => n.group === "compete") },
- { key: "coach", label: "Community", items: NAV.filter((n) => n.group === "coach") },
- { key: "account", label: "Account", items: NAV.filter((n) => n.group === "account") },
+ { key: "primary", label: "Workspace", items: PRIMARY_ROUTES.map(to => NAV.find(n => n.to === to)!) },
+ { key: "more", label: "Explore & settings", items: NAV.filter(n => !PRIMARY_ROUTES.includes(n.to)) },
 ];
 
-// Mobile bottom bar — matches the PDF's five primary destinations.
+// Mobile bottom bar — 5 items max (design system rule)
 const MOBILE_BOTTOM: NavItem[] = [
  NAV.find((n) => n.to === "/today")!,
- NAV.find((n) => n.to === "/weeks")!,
+ NAV.find((n) => n.to === "/problems")!,
+ // Center slot is reserved for Search button
  NAV.find((n) => n.to === "/progress")!,
- NAV.find((n) => n.to === "/profile")!,
- NAV.find((n) => n.to === "/backlog")!,
+ NAV.find((n) => n.to === "/review")!,
 ];
 
 const SIDEBAR_COLLAPSED = 64;
@@ -872,13 +871,13 @@ export function AppShell({ email, children }: { email: string; children: React.R
  {/* Theme customizer */}
  <ThemeCustomizerPanel />
 
- {/* Mobile bottom navigation — reference five-tab rail */}
+ {/* Mobile bottom navigation — 5 items with center search */}
  <nav
  aria-label="Quick navigation"
  className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background md:hidden safe-area-pb"
  >
  <ul className="grid grid-cols-5 items-center h-14">
- {MOBILE_BOTTOM.map((n) => (
+ {MOBILE_BOTTOM.slice(0, 2).map((n) => (
  <li key={n.to}>
  <Link
  href={n.to}
@@ -888,7 +887,34 @@ export function AppShell({ email, children }: { email: string; children: React.R
  )}
  >
  <n.icon className="size-5" />
- <span>{n.label === "Weeks" ? "Roadmap" : n.label}</span>
+ <span>{n.label}</span>
+ </Link>
+ </li>
+ ))}
+
+ {/* Center search button */}
+ <li className="flex justify-center">
+ <button
+ onClick={() => setSearchOpen(true)}
+ className="flex items-center justify-center size-11 rounded-full bg-primary text-primary-foreground shadow-sm shadow-primary/20 active:scale-95 transition-transform"
+ title="Search (Ctrl+K)"
+ aria-label="Open search"
+ >
+ <Search className="size-5" />
+ </button>
+ </li>
+
+ {MOBILE_BOTTOM.slice(2).map((n) => (
+ <li key={n.to}>
+ <Link
+ href={n.to}
+ className={cn(
+ "flex flex-col items-center gap-0.5 py-1.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+ pathname.startsWith(n.to) ? "text-primary font-semibold" : "text-foreground",
+ )}
+ >
+ <n.icon className="size-5" />
+ <span>{n.label}</span>
  </Link>
  </li>
  ))}

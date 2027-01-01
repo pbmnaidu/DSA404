@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useMemo, useState } from "react";
 import { usePlan } from "@/hooks/usePlan";
@@ -10,7 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { ArrowRight, Clock, CheckCircle2, CalendarPlus } from "lucide-react";
 import type { Day } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import Link from "next/link";
 
 function isDayComplete(d: Day): boolean {
   return dayProgress(d).done === d.problems.length;
@@ -168,9 +168,10 @@ export default function BacklogPage() {
 
   if (!hasPending && !hasLateCompleted) {
     return (
-      <p className="text-center text-sm text-foreground py-12">
-        No pending days — you&apos;re all caught up!
-      </p>
+      <div className="space-y-3 py-12 text-center text-sm">
+        <p>No pending days — you&apos;re all caught up!</p>
+        <Link href="/today" className="font-semibold text-primary underline">Continue with Today</Link>
+      </div>
     );
   }
 

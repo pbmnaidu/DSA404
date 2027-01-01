@@ -90,7 +90,7 @@ export function SkippedTopicSolveModal({
  await submitCode(
  problem.name,
  submissions[problem.name]?.code || "// Completed from Skipped Section",
- canonical,
+ "",
  "",
  liveDay.topic,
  liveDay.dayNumber,
@@ -364,9 +364,8 @@ export function SkippedTopicSolveModal({
  problemName={selectedProblemForModal.name}
  existingSubmission={submissions[selectedProblemForModal.name]}
  onSave={async (code, link, keyPoints) => {
- const effectiveLink =
- link || selectedProblemForModal.link || getCanonicalProblemLink(selectedProblemForModal.name) || "";
- await submitCode(selectedProblemForModal.name, code, effectiveLink, keyPoints, liveDay.topic, liveDay.dayNumber, liveDay.section, selectedProblemForModal.difficulty);
+ const effectiveLink = link;
+ await submitCode(selectedProblemForModal.name, code, effectiveLink, keyPoints, liveDay.topic, liveDay.dayNumber, liveDay.section, selectedProblemForModal.difficulty, selectedProblemForModal.platform, selectedProblemForModal.link);
  await updateDay(liveDay.dayNumber, (d) => ({
  ...d,
  problems: d.problems.map((p) =>

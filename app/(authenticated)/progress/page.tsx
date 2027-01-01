@@ -36,6 +36,7 @@ import {
   solvedTrend,
   weeklyStats,
 } from "@/lib/gamification";
+import { StudyTimeTracker } from "@/components/StudyTimeTracker";
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -188,6 +189,8 @@ export default function ProgressPage() {
           <Stat label="Current Streak" value={`${streaks.current} Days`} />
         </div>
       </div>
+
+      <StudyTimeTracker userId={userId} />
 
       {stats.skippedProblems > 0 && (
         <div className="rounded-lg border border-border bg-muted p-6 flex items-center justify-between gap-4 shadow-sm">

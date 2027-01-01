@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import Link from "next/link";
+import { WorkspaceLinks } from "./WorkspaceLinks";
+import { recordUxEvent } from "@/lib/ux-events";
 import { useAuth } from "@/hooks/useAuth";
 import { usePlan } from "@/hooks/usePlan";
 import { useSettings } from "@/hooks/useSettings";
@@ -62,6 +64,7 @@ import {
  Target,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { StudyTimeTracker } from "@/components/StudyTimeTracker";
 
 // ── Platform Metadata ────────────────────────────────────────────────────────
 const PLATFORMS: {
@@ -257,7 +260,7 @@ function MissionWelcomeMascot({ name, streakCount }: { name: string; streakCount
 
 export function MergedTodayProfile() {
  const { user } = useAuth();
- const { days, loading, shiftSchedule, startDate, changeStartDate } = usePlan();
+ const { days, loading, shiftSchedule, startDate, changeStartDate, userId, activeSheet } = usePlan();
  const { settings, update: updateSettings } = useSettings();
  const { completed: pbCompleted, submissions } = useProblemCompletions();
  const [resumingPlan, setResumingPlan] = useState(false);
@@ -639,115 +642,16 @@ export function MergedTodayProfile() {
  </div>
  )}
 
- {/* ── TODAY DESKTOP BLUEPRINT (PDF reference pages 13–17) ── */}
- <section className="today-blueprint hidden md:block" aria-label="Today workspace">
-   <header className="today-blueprint__hero">
-     <div className="today-blueprint__hero-top">
-       <div>
-         <p className="today-blueprint__eyebrow">DAY {displayedDay?.dayNumber ?? 1} OF {days.length || 1}</p>
-         <h1>{isPlanFuture ? "Your roadmap is ready." : `${timeBasedGreeting.greeting}, ${userNameDisplay}.`}</h1>
-         <p className="today-blueprint__subline">{isPlanFuture ? `Your plan begins ${formatDate(effectiveStartDate)}.` : timeBasedGreeting.subtext}</p>
-       </div>
-       <div className="today-blueprint__pet" aria-label="AI learning companion">
-         <Sparkles className="size-5" aria-hidden="true" />
-         <span><strong>{streakCount ? `${streakCount}-day streak` : "Time to start a new streak."}</strong><small>{streakCount ? "Your consistency is building." : "The pet is waiting."}</small></span>
-       </div>
-     </div>
-
-     <div className="today-blueprint__stats">
-       <div><span>Today&apos;s progress</span><strong>{missionSolvedCount}/{missionTotalCount || 0}</strong><small>problems</small></div>
-       <div><span>Current streak</span><strong>{streakCount} days</strong><small>next milestone {nextStreakMilestone}</small></div>
-       <div><span>Journey</span><strong>{journeyProgress}%</strong><small>keep showing up</small></div>
-     </div>
-
-     <div className="today-blueprint__arc">
-       <div><span>Your learning arc</span><strong>{journeyProgress}% complete</strong></div>
-       <div className="today-blueprint__arc-track"><i style={{ width: `${journeyProgress}%` }} /><b style={{ left: "1%" }} /><b style={{ left: "33%" }} /><b style={{ left: "66%" }} /><b style={{ left: "99%" }} /></div>
-       <div className="today-blueprint__arc-labels"><span>Started</span><span>Consistency</span><span>Next chapter</span><span>Mastery</span></div>
-     </div>
-   </header>
-
-   <div className="today-blueprint__grid">
-     <section className="today-blueprint__card today-blueprint__topic">
-       <div className="today-blueprint__label">Current topic <span>Day {displayedDay?.dayNumber ?? 1}</span></div>
-       <h2>{sanitizedDay?.topic || "Your next topic is ready"}</h2>
-       <div className="today-blueprint__chips">{(sanitizedDay?.subtopics || ["Build consistency", "Solve with intent", "Review patterns"]).slice(0, 3).map((item) => <span key={item}>{item}</span>)}</div>
-       <div className="today-blueprint__progress"><span>Topic progress</span><span>{missionProgress}%</span><Progress value={missionProgress} className="h-1.5" /></div>
-       <div className="today-blueprint__actions"><Button asChild size="sm"><Link href={`/day/${displayedDay?.dayNumber ?? 1}`}>Open topic</Link></Button><Button asChild variant="outline" size="sm"><a href={tutorHref} target="_blank" rel="noreferrer">Ask AI tutor</a></Button></div>
-     </section>
-
-     <section className="today-blueprint__card today-blueprint__problems">
-       <div className="today-blueprint__label">Daily problem set <span>{missionSolvedCount}/{missionTotalCount || 0} solved</span></div>
-       <h2>Core problem set</h2>
-       <ul>{(sanitizedDay?.problems || []).slice(0, 3).map((problem) => <li key={problem.name}><span className={cn("today-blueprint__check", problem.done && "is-done")}>{problem.done && <Check className="size-3" />}</span><span>{problem.name}</span><em>{problem.difficulty}</em></li>)}</ul>
-       <Button asChild className="w-full" size="sm"><Link href={`/day/${displayedDay?.dayNumber ?? 1}`}>{nextIncompleteProblem ? "Solve next problem" : "Review today’s set"}</Link></Button>
-     </section>
-
-     <section className="today-blueprint__contests">
-       <TodayContestsSection />
-     </section>
-
-     <section className="today-blueprint__card today-blueprint__checklist">
-       <div className="today-blueprint__label">Completion checklist <span>{missionSolvedCount}/{missionTotalCount || 0}</span></div>
-       <ul>{["Read the topic overview", "Understand the brute-force approach", "Solve today’s core problems", "Write notes and takeaways", "Review yesterday’s concept"].map((item, index) => <li key={item}><span className={cn("today-blueprint__check", index < missionSolvedCount && "is-done")}>{index < missionSolvedCount && <Check className="size-3" />}</span>{item}</li>)}</ul>
-     </section>
-
-     <div className="today-blueprint__notes">
-       <section className="today-blueprint__card"><h3>Today&apos;s notes &amp; takeaways</h3><p>Write key code snippets, intuitions, or algorithm patterns as you learn.</p></section>
-       <section className="today-blueprint__card"><h3>Revision reminders</h3><p>Keep important edge cases, time complexity notes, and common mistakes here.</p></section>
-     </div>
-
-     <aside className="today-blueprint__side">
-       <section className="today-blueprint__card"><div className="today-blueprint__label">Progress summary <span>{stats.total} solved</span></div><SubmissionHeatmap data={heatmapData} detailMap={detailMap} /></section>
-       <section className="today-blueprint__card"><h3>Milestones</h3><div className="today-blueprint__metric"><span>Problems solved</span><strong>{stats.total}</strong></div><div className="today-blueprint__metric"><span>Badges earned</span><strong>{earnedBadgeCount}</strong></div></section>
-       <section className="today-blueprint__tutor"><Sparkles className="size-5" /><div><strong>AI assistance ready</strong><span>Need a nudge? Ask for a conceptual hint.</span></div><a href={tutorHref} target="_blank" rel="noreferrer">Open tutor</a></section>
-     </aside>
-   </div>
- </section>
-
- {/* ── TODAY MOBILE BLUEPRINT (PDF reference pages 13–17) ── */}
- <section className="today-mobile-blueprint md:hidden" aria-label="Today mobile workspace">
-   <header className="today-mobile-blueprint__hero">
-     <div className="today-mobile-blueprint__topline"><span>DAY {displayedDay?.dayNumber ?? 1} OF {days.length || 1}</span><span className="today-mobile-blueprint__streak"><Flame className="size-4" /> {streakCount}d</span></div>
-     <h1>{isPlanFuture ? "Your roadmap is ready." : timeBasedGreeting.greeting}</h1>
-     <p>{isPlanFuture ? `Your plan begins ${formatDate(effectiveStartDate)}.` : timeBasedGreeting.subtext}</p>
-     <div className="today-mobile-blueprint__encouragement"><Sparkles className="size-5" /><span>{streakCount ? `You’re on a ${streakCount}-day streak. Keep it going!` : "The hardest part is starting. You’re already here!"}</span></div>
-     <div className="today-mobile-blueprint__stats"><div><span>Today&apos;s progress</span><strong>{missionSolvedCount}/{missionTotalCount || 0}</strong></div><div><span>Current streak</span><strong>{streakCount}d</strong></div><div><span>Journey</span><strong>{journeyProgress}%</strong></div></div>
-     <div className="today-mobile-blueprint__arc"><div><span>Learning arc</span><strong>{journeyProgress}%</strong></div><div className="today-mobile-blueprint__arc-track"><i style={{ width: `${journeyProgress}%` }} /><b /><b /><b /><b /></div><div><span>Started</span><span>Consist.</span><span>Next</span><span>Mastery</span></div></div>
-   </header>
-
-   <main className="today-mobile-blueprint__content">
-     <section className="today-mobile-blueprint__card">
-       <div className="today-mobile-blueprint__label">Current topic <span>Day {displayedDay?.dayNumber ?? 1}</span></div>
-       <h2>{sanitizedDay?.topic || "Your next topic is ready"}</h2>
-       <div className="today-mobile-blueprint__chips">{(sanitizedDay?.subtopics || ["Build consistency", "Solve with intent"]).slice(0, 3).map((item) => <span key={item}>{item}</span>)}</div>
-       <div className="today-mobile-blueprint__progress"><span>Topic progress</span><span>{missionProgress}%</span><Progress value={missionProgress} className="h-2" /></div>
-       <Button asChild className="w-full mt-5"><Link href={`/day/${displayedDay?.dayNumber ?? 1}`}>Open topic</Link></Button>
-     </section>
-
-     <section className="today-mobile-blueprint__contests"><TodayContestsSection /></section>
-
-     <section className="today-mobile-blueprint__card">
-       <div className="today-mobile-blueprint__label">Daily problem set <span>{missionSolvedCount}/{missionTotalCount || 0}</span></div>
-       <h2>Core problem set</h2>
-       <ul className="today-mobile-blueprint__problems">{(sanitizedDay?.problems || []).slice(0, 3).map((problem) => <li key={problem.name}><span className={cn("today-mobile-blueprint__check", problem.done && "is-done")}>{problem.done && <Check className="size-3" />}</span><span>{problem.name}</span><em>{problem.difficulty}</em></li>)}</ul>
-       <Button asChild className="w-full"><Link href={`/day/${displayedDay?.dayNumber ?? 1}`}>{nextIncompleteProblem ? "Solve next problem" : "Review today’s set"}</Link></Button>
-     </section>
-
-     <section className="today-mobile-blueprint__card">
-       <div className="today-mobile-blueprint__label">Completion checklist <span>{missionSolvedCount}/{missionTotalCount || 0}</span></div>
-       <ul className="today-mobile-blueprint__checklist">{["Watch video", "Read notes", "Understand the approach", "Code it", "Dry run", "Submit", "Update notes"].map((item, index) => <li key={item}><span className={cn("today-mobile-blueprint__check", index < missionSolvedCount && "is-done")}>{index < missionSolvedCount && <Check className="size-3" />}</span>{item}</li>)}</ul>
-     </section>
-
-     <section className="today-mobile-blueprint__card"><h2>Today&apos;s notes &amp; takeaways</h2><p>Write key code snippets, intuitions, or algorithm patterns.</p></section>
-     <section className="today-mobile-blueprint__card"><h2>Revision reminders</h2><p>Important edge cases, time complexities, or trick points.</p></section>
-     <section className="today-mobile-blueprint__card"><div className="today-mobile-blueprint__label">Progress summary <span>{stats.total} solved</span></div><SubmissionHeatmap data={heatmapData} detailMap={detailMap} /></section>
-   </main>
- </section>
-
- <div className="hidden">
+ {!isPlanFuture && displayedDay && !settings?.paused && (
+   <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+     <div className="min-w-0"><p className="text-xs font-semibold text-muted-foreground">Next learning task</p>
+       <h2 className="break-words text-lg font-bold">{nextIncompleteProblem?.name || displayedDay.topic}</h2></div>
+     <Button asChild><Link href={`/day/${displayedDay.dayNumber}`} onClick={() => recordUxEvent(userId, "task_started")}>Resume learning</Link></Button>
+   </section>
+ )}
+ <WorkspaceLinks links={[{ href: "/weeks", label: "Roadmap" }, { href: "/settings", label: "Plan & pace" }, { href: "/guide", label: "Today guide" }]} />
  {/* ── MISSION HERO ── */}
-<header className="relative overflow-hidden rounded-2xl bg-primary text-primary-foreground p-6 shadow-sm border border-primary/20">
+<header className="relative overflow-hidden rounded-2xl bg-primary text-primary-foreground p-4 sm:p-5 shadow-sm border border-primary/20">
  {/* subtle background pattern or gradient */}
  <div className="absolute inset-0 bg-gradient-to-br from-black/5 to-transparent pointer-events-none" />
 
@@ -781,7 +685,7 @@ export function MergedTodayProfile() {
  </div>
 
  <div>
- <h1 className="today-heading font-display text-4xl font-bold tracking-tight text-primary-foreground sm:text-5xl">
+ <h1 className="font-display text-4xl font-bold tracking-tight text-primary-foreground sm:text-5xl">
  {isPlanFuture ? "From this day we start the plan" : timeBasedGreeting.greeting.split(',')[0]}
  <span className="block text-2xl font-medium text-primary-foreground/80 mt-1.5">
  {isPlanFuture ? `Starting ${formatDate(effectiveStartDate)}.` : `${userNameDisplay}.`}
@@ -794,7 +698,7 @@ export function MergedTodayProfile() {
  </p>
  </div>
 
- <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-auto pt-8">
+ <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3 mt-auto pt-4">
  {isPlanFuture ? (
  <>
  <div className="rounded-xl border border-border bg-card p-4 shadow-sm flex flex-col text-card-foreground">
@@ -902,6 +806,8 @@ export function MergedTodayProfile() {
  </div>
  </div>
 </header>
+
+ <StudyTimeTracker userId={userId} sheetId={activeSheet} topic={displayedDay?.section} compact />
 
  
  {/* ── WORKSPACE SPLIT ── */}
@@ -1174,7 +1080,6 @@ export function MergedTodayProfile() {
 
  </aside>
 
- </div>
  </div>
 
  

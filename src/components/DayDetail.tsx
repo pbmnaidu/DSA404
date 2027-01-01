@@ -183,6 +183,9 @@ export function DayDetail({
  {/* Schedule Action Buttons (Flex-wrap rowwise on mobile screens) */}
  {!schedulingLocked && (
  <div className="flex flex-wrap items-center gap-1.5 py-0.5 max-w-full">
+ <details className="relative">
+ <summary className="cursor-pointer rounded-md border border-border bg-secondary px-3 py-1.5 text-xs font-semibold">Schedule actions</summary>
+ <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-card p-2">
  {/* Postpone */}
  {anyDone ? (
  <HoverHint hint="Postpone is locked because at least one problem is done">
@@ -348,6 +351,8 @@ export function DayDetail({
  </div>
  </HoverHint>
 
+ </div>
+ </details>
  {/* Restore / Revert Button — Appears ONLY when an operation (merge/postpone/skip/borrow/delete) was performed */}
  {hasActionToRestore && !locked && (
  <HoverHint hint="Restore / Revert performed action on this day — restores merged or skipped topics, or returns borrowed/deleted problems">

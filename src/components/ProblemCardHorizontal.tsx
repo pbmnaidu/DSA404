@@ -61,8 +61,7 @@ function youtubeSearchUrl(problemName: string, sheet?: string) {
  channel = "takeUforward";
  } else if (sheet === "NeetCode 150") {
  channel = "NeetCode";
- } else if (sheet === "Love Babbar 450") {
- channel = "Love Babbar CodeHelp";
+
  } else if (sheet === "RisingBrains") {
  channel = "RisingBrains";
  }
@@ -249,7 +248,7 @@ export function ProblemCardHorizontal({
  <DropdownMenuSeparator />
 
  {(() => {
- const effectiveLink = getCanonicalProblemLink(problem.name) ?? problem.link;
+ const effectiveLink = problem.link || getCanonicalProblemLink(problem.name);
  if (!effectiveLink) return null;
  const linkPlatform =
  effectiveLink.includes("geeksforgeeks.org") ? "GeeksforGeeks" :
@@ -373,7 +372,7 @@ export function ProblemCardHorizontal({
  problemName={problem.name}
  existingSubmission={submission}
  onSave={async (code, link, keyPoints) => {
- await submitCode(problem.name, code, link, keyPoints, topic, dayNumber, section, problem.difficulty);
+ await submitCode(problem.name, code, link, keyPoints, topic, dayNumber, section, problem.difficulty, problem.platform, problem.link);
  // Mark completed automatically upon submitting code
  if (!problem.done && !readOnly) {
  onToggle();

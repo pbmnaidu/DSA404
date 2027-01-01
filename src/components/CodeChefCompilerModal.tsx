@@ -50,6 +50,9 @@ import {
 import { useInAppBrowser } from "./in-app-browser/InAppBrowserContext";
 import { useRouter } from "next/navigation";
 import { getChatGPTAiPromptUrl } from "@/lib/aiTutorPrompt";
+import { problemStarter } from "@/lib/problem-starter";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { recordUxEvent } from "@/lib/ux-events";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
 import { CodeEditor } from "./CodeEditor";
 
@@ -77,6 +80,8 @@ export function CodeChefCompilerModal({
  const { user } = useAuth();
  const { openInApp } = useInAppBrowser();
   const router = useRouter();
+ const isMobile = useIsMobile();
+ const [mobilePane, setMobilePane] = useState<"code" | "input" | "output">("code");
 
  const [activeTab, setActiveTab] = useState<"solution" | "compiler" | "codechef_ide">(initialTab);
 
@@ -88,7 +93,7 @@ export function CodeChefCompilerModal({
 
  const [compiling, setCompiling] = useState<boolean>(false);
  const [compileResult, setCompileResult] = useState<CompileResult | null>(null);
-  const [lastRunCode, setLastRunCode] = useState<string>("");
+  const [lastRunSignature, setLastRunSignature] = useState<string>("");
 
  const [busy, setBusy] = useState<boolean>(false);
  const [ghConfig, setGhConfig] = useState<GitHubSyncConfig | null>(null);
@@ -96,9 +101,9 @@ export function CodeChefCompilerModal({
  const [copiedCode, setCopiedCode] = useState<boolean>(false);
  const [isIdeMaximized, setIsIdeMaximized] = useState<boolean>(false);
  const [ideReloadKey, setIdeReloadKey] = useState<number>(0);
-  const isCodeUnchangedSinceLastRun = code.trim() === lastRunCode;
+  const isCodeUnchangedSinceLastRun = lastRunSignature === JSON.stringify([code, selectedLang, stdin]);
   const isCodeUnchangedSinceLastSubmit = !!existingSubmission && !!existingSubmission.code && code.trim() === existingSubmission.code.trim();
-  const canSubmit = (compileResult?.code === 0 && !compileResult.stderr) || isCodeUnchangedSinceLastRun || isCodeUnchangedSinceLastSubmit;
+  const canSubmit = isCodeUnchangedSinceLastRun || isCodeUnchangedSinceLastSubmit;
 
  // Sync state whenever modal opens
  useEffect(() => {
@@ -143,14 +148,15 @@ export function CodeChefCompilerModal({
  setSelectedLang(initLang);
  setCode(initialCode);
  setCompileResult(null);
- setLink(existingSubmission?.link || canonicalLink);
+ setLink(existingSubmission?.submissionLink ?? (existingSubmission?.link !== canonicalLink ? existingSubmission?.link || "" : ""));
+ setLastRunSignature("");
  setKeyPoints(existingSubmission?.keyPoints || draftKeyPoints || "");
 
  // If code is empty, populate with default language starter template
  if (!initialCode.trim()) {
  const langObj = SUPPORTED_LANGUAGES.find((l) => l.id === initLang);
  if (langObj) {
- setCode(langObj.starterCode);
+ setCode(problemStarter(initLang, problemName));
  }
  }
  }
@@ -168,17 +174,17 @@ export function CodeChefCompilerModal({
  // If current code matches starter code of another language or is empty, auto-insert template
  const isDefaultOrEmpty =
  !code.trim() ||
- SUPPORTED_LANGUAGES.some((l) => l.starterCode.trim() === code.trim());
+ SUPPORTED_LANGUAGES.some((l) => l.starterCode.trim() === code.trim() || problemStarter(l.id, problemName).trim() === code.trim());
 
  if (isDefaultOrEmpty && langObj) {
- setCode(langObj.starterCode);
+ setCode(problemStarter(newLangId, problemName));
  }
  };
 
  const handleResetTemplate = () => {
  const langObj = SUPPORTED_LANGUAGES.find((l) => l.id === selectedLang);
  if (langObj) {
- setCode(langObj.starterCode);
+ setCode(problemStarter(selectedLang, problemName));
  setCompileResult(null);
  toast.info(`Reset to default ${langObj.name} template`);
  }
@@ -190,10 +196,14 @@ export function CodeChefCompilerModal({
  return;
  }
  setCompiling(true);
+ setLastRunSignature("");
+ const signature = JSON.stringify([code, selectedLang, stdin]);
  setCompileResult(null);
  try {
  const result = await executeCode(selectedLang, code, stdin);
+ recordUxEvent(user?.uid, result.code === 0 && !result.stderr ? "execution_succeeded" : "execution_failed");
  setCompileResult(result);
+ setLastRunSignature(result.code === 0 && !result.stderr ? signature : "");
  if (result.code === 0 && !result.stderr) {
  toast.success(`Executed successfully in ${result.time || "0s"}! 🎉`);
  } else {
@@ -220,8 +230,7 @@ export function CodeChefCompilerModal({
  }
  setBusy(true);
  try {
- const effectiveLink = link.trim() || getCanonicalProblemLink(problemName) || "";
- await onSave(code, effectiveLink, keyPoints);
+ await onSave(code, link.trim(), keyPoints);
  if (typeof window !== "undefined" && problemName) {
  localStorage.removeItem(`draft_code_${problemName}`);
  localStorage.removeItem(`draft_keypoints_${problemName}`);
@@ -610,7 +619,8 @@ export function CodeChefCompilerModal({
  size="sm"
  onClick={() => {
  onOpenChange(false);
- router.push(`/editor?name=${encodeURIComponent(problemName)}&link=${encodeURIComponent(link || "")}`);
+ localStorage.setItem(`draft_code_${problemName}`, code);
+ router.push(`/editor?name=${encodeURIComponent(problemName)}&link=${encodeURIComponent(getCanonicalProblemLink(problemName) || "")}`);
  }}
  className="h-8 px-2 sm:px-3 rounded-lg font-bold text-xs"
  >
@@ -621,7 +631,20 @@ export function CodeChefCompilerModal({
  </div>
 
  {/* Code Editor & Custom Stdin Input Stack */}
- <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-[400px]">
+ {isMobile ? (
+   <div className="flex min-h-0 flex-1 flex-col gap-3">
+     <div className="flex gap-2" role="group" aria-label="Editor panels">
+       {(["code", "input", "output"] as const).map(p => <Button key={p} size="sm" variant={mobilePane === p ? "default" : "outline"} aria-pressed={mobilePane === p} onClick={() => setMobilePane(p)}>{p}</Button>)}
+     </div>
+     {mobilePane === "code" && <CodeEditor value={code} language={selectedLang} readOnly={readOnly} minHeight="260px" onChange={value => {
+       setCode(value); setCompileResult(null);
+       if (!readOnly) localStorage.setItem(`draft_code_${problemName}`, value);
+     }} />}
+     {mobilePane === "input" && <Textarea aria-label="Custom input" value={stdin} onChange={e => setStdin(e.target.value)} className="min-h-48 font-mono" />}
+     {mobilePane === "output" && <pre className="min-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-border p-3 text-sm" aria-live="polite">{compiling ? "Running…" : compileResult ? [compileResult.stdout, compileResult.stderr].filter(Boolean).join("\n") || "No output" : "Run code to see output."}</pre>}
+     <Button onClick={() => { setMobilePane("output"); void handleRunCode(); }} disabled={compiling || !code.trim()}>Run code</Button>
+   </div>
+ ) : <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-[400px]">
  <ResizablePanel defaultSize={60} minSize={30} className="flex flex-col min-h-0">
  {/* Main Editor with full IDE features */}
  <div className="flex flex-col h-full bg-background overflow-hidden border-r border-border">
@@ -741,7 +764,7 @@ export function CodeChefCompilerModal({
  </ResizablePanel>
  </ResizablePanelGroup>
  </ResizablePanel>
- </ResizablePanelGroup>
+ </ResizablePanelGroup>}
  </div>
  )}
 
@@ -834,7 +857,7 @@ export function CodeChefCompilerModal({
  <div className="ml-auto flex flex-col items-end gap-1">
  {!readOnly && !canSubmit && !!code.trim() && (
  <span className="text-[10px] text-destructive font-semibold mr-1 mt-1">
- * Run code without errors to enable submit
+ * Run code without errors to enable self-reported completion. Execution does not verify correctness.
  </span>
  )}
  <div className="flex items-center gap-2">
@@ -876,7 +899,7 @@ export function CodeChefCompilerModal({
  className="rounded-lg text-xs h-8 font-bold bg-success hover:bg-success text-white shadow-sm shadow-success cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
  >
  <Save className="size-3.5 mr-1" />
- {busy ? "Saving..." : existingSubmission ? "Update Code" : "Submit Code & Complete"}
+ {busy ? "Saving..." : existingSubmission ? "Update Code" : "Save & Self-report Complete"}
  </Button>
  )}
  </div>

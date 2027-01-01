@@ -45,7 +45,7 @@ export function LegalDisclaimerModal({ open, onOpenChange }: LegalDisclaimerModa
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
               <strong>DSA⁴⁰⁴</strong> is an independent, non-commercial educational progress tracking platform built solely for students, developers, and competitive programmers to organize their daily practice habits. 
-              <strong> DSA⁴⁰⁴ is NOT affiliated with, sponsored by, authorized by, or endorsed by Raj Vikramaditya (Striver), takeUforward, NeetCode, Love Babbar (CodeHelp), LeetCode, or GeeksforGeeks.</strong>
+              <strong> DSA⁴⁰⁴ is NOT affiliated with, sponsored by, authorized by, or endorsed by Raj Vikramaditya (Striver), takeUforward, NeetCode, LeetCode, or GeeksforGeeks.</strong>
             </p>
           </div>
 
@@ -89,20 +89,6 @@ export function LegalDisclaimerModal({ open, onOpenChange }: LegalDisclaimerModa
                 </a>
               </div>
 
-              <div className="p-3 rounded-md border border-border bg-background space-y-1">
-                <p className="font-semibold text-xs text-foreground">Love Babbar 450 Sheet</p>
-                <p className="text-[11px] text-muted-foreground">
-                  Curated by <strong>Love Babbar</strong> (CodeHelp).
-                </p>
-                <a
-                  href="https://www.youtube.com/@CodeHelp"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-mono pt-1"
-                >
-                  YouTube: @CodeHelp <ExternalLink className="size-2.5" />
-                </a>
-              </div>
 
               <div className="p-3 rounded-md border border-border bg-background space-y-1">
                 <p className="font-semibold text-xs text-foreground">Coding Platforms</p>
@@ -142,7 +128,7 @@ export function LegalDisclaimerModal({ open, onOpenChange }: LegalDisclaimerModa
           <div className="p-3 rounded-lg border border-border bg-muted/40 text-xs text-muted-foreground space-y-1.5">
             <p className="font-semibold text-foreground">Trademark Notice &amp; Nominative Fair Use</p>
             <p className="text-[11px] leading-relaxed">
-              Names such as “Striver”, “takeUforward”, “NeetCode”, “Love Babbar”, “LeetCode”, and “GeeksforGeeks” are trademarks of their respective owners. Their mention on this platform constitutes descriptive, nominative fair use strictly to identify the public curricula and help students track their study journey.
+              Names such as “Striver”, “takeUforward”, “NeetCode”, “LeetCode”, and “GeeksforGeeks” are trademarks of their respective owners. Their mention on this platform constitutes descriptive, nominative fair use strictly to identify the public curricula and help students track their study journey.
             </p>
           </div>
 

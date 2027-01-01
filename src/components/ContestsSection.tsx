@@ -41,6 +41,7 @@ function fmtCountdown(msLeft: number): string {
 }
 
 function fmtDuration(ms: number): string {
+ if (ms >= 24 * 60 * 60 * 1000) return `${Math.round(ms / (24 * 60 * 60 * 1000) * 10) / 10} days`;
  const min = Math.round(ms / 60000);
  if (min < 60) return `${min}m`;
  const h = Math.floor(min / 60);
@@ -989,6 +990,9 @@ export function ContestsPageSection() {
  } = useContests();
  const [isRefreshing, setIsRefreshing] = useState(false);
  const [modalPlatform, setModalPlatform] = useState<PlatformId | null>(null);
+ const [platformFilter, setPlatformFilter] = useState("All");
+ const [durationFilter, setDurationFilter] = useState("All");
+ const [windowDays, setWindowDays] = useState(30);
 
  const handleRefresh = async () => {
  setIsRefreshing(true);
@@ -1023,11 +1027,15 @@ export function ContestsPageSection() {
  const LOOKAHEAD_MS = 30 * 24 * 60 * 60 * 1000;
  const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000; // Last 3 days missed contests
 
- const live = contests.filter((c) => c.status === "live");
- const upcoming = contests.filter((c) => c.status === "upcoming" && c.startMs - now <= LOOKAHEAD_MS);
+ const visibleContests = contests.filter(c =>
+   (platformFilter === "All" || c.platform === platformFilter) &&
+   (durationFilter === "All" || ((c.durationMs || c.endMs - c.startMs) > 86400000) === (durationFilter === "Long challenges"))
+ );
+ const live = visibleContests.filter((c) => c.status === "live");
+ const upcoming = visibleContests.filter((c) => c.status === "upcoming" && c.startMs - now <= Math.min(LOOKAHEAD_MS, windowDays * 86400000));
 
  // Sort missed contests DESCENDING (newest first)
- const missed = contests
+ const missed = visibleContests
  .filter((c) => c.status === "missed")
  .sort((a, b) => b.startMs - a.startMs);
 
@@ -1046,6 +1054,20 @@ export function ContestsPageSection() {
 
  return (
  <div className="space-y-10">
+ <div className="flex flex-wrap gap-3 rounded-lg border border-border bg-card p-4">
+   <label className="grid gap-1 text-xs font-semibold">Platform
+     <select className="rounded-md border border-border bg-background p-2 text-sm" value={platformFilter} onChange={e => setPlatformFilter(e.target.value)}>
+       {["All", "Codeforces", "LeetCode", "CodeChef", "HackerRank", "HackerEarth"].map(p => <option key={p}>{p}</option>)}
+     </select></label>
+   <label className="grid gap-1 text-xs font-semibold">Duration
+     <select className="rounded-md border border-border bg-background p-2 text-sm" value={durationFilter} onChange={e => setDurationFilter(e.target.value)}>
+       {["All", "Timed contests", "Long challenges"].map(p => <option key={p}>{p}</option>)}
+     </select></label>
+   <label className="grid gap-1 text-xs font-semibold">Upcoming window
+     <select className="rounded-md border border-border bg-background p-2 text-sm" value={windowDays} onChange={e => setWindowDays(Number(e.target.value))}>
+       {[7, 14, 30].map(d => <option key={d} value={d}>Next {d} days</option>)}
+     </select></label>
+ </div>
  {/* ── Linked Platform Accounts & Auto-Attendance Bar ── */}
  <ContestsPlatformBar
  codingProfiles={codingProfiles}

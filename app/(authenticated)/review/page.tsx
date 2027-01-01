@@ -3,6 +3,9 @@
 
 
 import { useMemo } from "react";
+import Link from "next/link";
+import { SpacedReviewQueue } from "@/components/SpacedReviewQueue";
+import { WorkspaceLinks } from "@/components/WorkspaceLinks";
 import { usePlan } from "@/hooks/usePlan";
 import { formatDate, todayIso } from "@/lib/plan";
 import { ProblemRow } from "@/components/ProblemRow";
@@ -26,6 +29,7 @@ export default function ReviewPage() {
 
   return (
     <div className="space-y-8 animate-fade-in pb-12">
+      <WorkspaceLinks links={[{ href: "/backlog", label: "Backlog & catch-up" }, { href: "/guide", label: "Review guide" }]} />
       {/* Editorial Header */}
       <div className="rounded-lg border border-border bg-card p-6 md:p-8 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8  pointer-events-none">
@@ -46,6 +50,7 @@ export default function ReviewPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
         <aside className="w-full">
+          <SpacedReviewQueue flagged={[...new Set(flagged.map(f => f.problem.name))]} />
           <div className="rounded-lg border border-border bg-card shadow-sm overflow-hidden">
             <TopicReminderSection />
           </div>
@@ -59,6 +64,7 @@ export default function ReviewPage() {
             <div className="rounded-lg border border-dashed border-border bg-secondary p-12 text-center text-sm text-foreground flex flex-col items-center gap-3">
               <BookmarkCheck className="size-8 " />
               <p>Nothing flagged yet — use the bookmark button on any problem in Today to send it here.</p>
+              <Link href="/today" className="font-semibold text-primary underline">Go to Today</Link>
             </div>
           ) : (
             <ul className="space-y-3">

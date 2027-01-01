@@ -3,6 +3,8 @@
 import { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import { usePlan } from "@/hooks/usePlan";
+import { useCustomSheets, customSheetMeta } from "@/hooks/useCustomSheets";
+import { customSheetSections } from "@/lib/custom-sheet-model";
 import { useSettings } from "@/hooks/useSettings";
 import { useProblemCompletions } from "@/hooks/useProblemCompletions";
 import {
@@ -19,8 +21,11 @@ import {
  getProblemsForSheet,
  getSheetMeta,
  getRespectedChannelForProblem,
+ getRoadmapCoverage,
  type SheetMeta,
 } from "@/lib/sheets-data";
+import { CORE404_ROADMAP, CORE404_TOTAL_ESTIMATED_HOURS } from "@/lib/core404-roadmap";
+import { StudyTimeTracker } from "@/components/StudyTimeTracker";
 import type { MasterProblem } from "@/lib/master-problems";
 import { getCanonicalProblemLink } from "@/lib/problems";
 import { DayCard } from "@/components/DayCard";
@@ -103,13 +108,15 @@ const DIFFICULTY_COLORS: Record<string, string> = {
 };
 
 export default function TopicsPage() {
- const { days, loading: planLoading, skipSection, skipTopic, activeSheet, updateDay, startDate } = usePlan();
+ const { days, loading: planLoading, skipSection, skipTopic, activeSheet, updateDay, startDate, userId } = usePlan();
  const { settings } = useSettings();
+ const customSheets = useCustomSheets(userId);
+ const sheetOptions = useMemo(() => [...CURATED_SHEETS, ...customSheets.map(customSheetMeta)], [customSheets]);
  const { completed, submissions, submitCode, removeCode, loading: compLoading } = useProblemCompletions();
 
  const counts = useMemo(() => normalizeDailyCounts(settings?.counts), [settings?.counts]);
  const activePlanSheetId = activeSheet || settings?.activeSheet || "core404";
- const activePlanMeta = getSheetMeta(activePlanSheetId);
+ const activePlanMeta = sheetOptions.find(s => s.id === activePlanSheetId) || getSheetMeta(activePlanSheetId);
 
  // In Topic View, selecting a sheet is for VIEW PURPOSE ONLY (Settings is where the active plan is switched)
  const [viewedSheetId, setViewedSheetId] = useState<string>(activePlanSheetId);
@@ -127,7 +134,7 @@ export default function TopicsPage() {
  useEffect(() => {
  if (typeof window !== "undefined") {
  const saved = localStorage.getItem("dsa_topics_viewed_sheet");
- if (saved && CURATED_SHEETS.some((s) => s.id === saved)) {
+ if (saved && (CURATED_SHEETS.some((s) => s.id === saved) || saved.startsWith("custom-"))) {
  setViewedSheetId(saved);
  return;
  }
@@ -135,7 +142,11 @@ export default function TopicsPage() {
  setViewedSheetId(activePlanSheetId);
  }, [activePlanSheetId]);
 
- const viewedMeta = getSheetMeta(viewedSheetId);
+ const viewedMeta = sheetOptions.find(s => s.id === viewedSheetId) || getSheetMeta(viewedSheetId);
+ const coverage = useMemo(() => {
+   const custom = customSheets.find(s => s.id === viewedSheetId);
+   return custom ? { mapped: 0, unmatched: custom.problems, ambiguous: [] } : getRoadmapCoverage(viewedSheetId);
+ }, [viewedSheetId, customSheets]);
  const isViewingActivePlan = viewedSheetId === activePlanSheetId;
 
  const handleSelectViewSheet = (sheetId: string) => {
@@ -143,7 +154,7 @@ export default function TopicsPage() {
  if (typeof window !== "undefined") {
  localStorage.setItem("dsa_topics_viewed_sheet", sheetId);
  }
- const meta = getSheetMeta(sheetId);
+ const meta = sheetOptions.find(s => s.id === sheetId) || getSheetMeta(sheetId);
  toast.info(`Viewing ${meta.name}`, {
  description: `Exploring ${meta.topicCount} topics & problem progress. (Active daily plan: ${activePlanMeta.name})`,
  duration: 2500,
@@ -164,15 +175,15 @@ export default function TopicsPage() {
  // Compute progress across ALL curated sheets so user sees real-time progress for every sheet
  const sheetsProgress = useMemo(() => {
  const map: Record<string, { done: number; total: number; pct: number }> = {};
- for (const sheet of CURATED_SHEETS) {
- const sheetProbs = getProblemsForSheet(sheet.id);
+ for (const sheet of sheetOptions) {
+ const sheetProbs = customSheets.find(s => s.id === sheet.id)?.problems || getProblemsForSheet(sheet.id);
  const total = sheetProbs.length;
  const done = sheetProbs.filter((p) => allCompletedNames.has(p.name)).length;
  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
  map[sheet.id] = { done, total, pct };
  }
  return map;
- }, [allCompletedNames]);
+ }, [allCompletedNames, sheetOptions, customSheets]);
 
  // Toggle problem completion directly from Topic View and save to DB
  const handleToggleProblem = async (problem: { name: string; link?: string; platform?: string; difficulty?: string }) => {
@@ -221,7 +232,8 @@ export default function TopicsPage() {
 
  // Group topics for the currently selected viewed sheet
  const topicsList = useMemo(() => {
- const sections = getSectionsForSheet(viewedSheetId);
+ const custom = customSheets.find(s => s.id === viewedSheetId);
+ const sections = custom ? customSheetSections(custom) : getSectionsForSheet(viewedSheetId);
  const sectionDaysMap = new Map<string, Day[]>();
 
  if (isViewingActivePlan) {
@@ -272,7 +284,7 @@ export default function TopicsPage() {
  diffCounts: dc,
  };
  });
- }, [viewedSheetId, isViewingActivePlan, days, allCompletedNames, counts]);
+ }, [viewedSheetId, isViewingActivePlan, days, allCompletedNames, counts, customSheets]);
 
  const skippedDays = useMemo(
  () => (isViewingActivePlan ? days.filter((d) => d.skipped).sort((a, b) => a.dayNumber - b.dayNumber) : []),
@@ -294,7 +306,13 @@ export default function TopicsPage() {
  }
 
  return (
- <div className="animate-fade-in pb-12">
+ <div className="animate-fade-in pb-12 space-y-6">
+ <StudyTimeTracker userId={userId} sheetId={activePlanSheetId} />
+ <section className="rounded-lg border border-border bg-card p-5">
+ <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-bold">Canonical pattern roadmap</p><p className="mt-1 text-xs text-muted-foreground">{CORE404_ROADMAP.topics.length} dependency-ordered topics · {CORE404_ROADMAP.patterns.length} patterns · {CORE404_TOTAL_ESTIMATED_HOURS.toFixed(0)} estimated hours</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">{coverage.mapped} exact mappings</span></div>
+ {(coverage.unmatched.length > 0 || coverage.ambiguous.length > 0) && <p className="mt-3 text-xs text-muted-foreground">{coverage.unmatched.length + coverage.ambiguous.length} {viewedMeta.shortName} problems are not mapped to this roadmap yet; they remain visible but are not assigned a canonical pattern or marked complete automatically.</p>}
+ <details className="mt-4 rounded-md border border-border bg-muted/30 p-3"><summary className="cursor-pointer text-xs font-semibold">Estimated hours by topic and pattern</summary><div className="mt-3 grid gap-3 md:grid-cols-2">{CORE404_ROADMAP.topics.map((topic) => <div key={topic.name} className="rounded-md bg-card p-3"><p className="text-xs font-bold">{topic.name} <span className="float-right tabular-nums text-primary">{Number(topic.estimatedHours).toFixed(1)}h</span></p><ul className="mt-2 space-y-1">{CORE404_ROADMAP.patterns.filter((pattern) => pattern.topic === topic.name).map((pattern) => <li key={pattern.id} className="flex justify-between gap-3 text-[11px] text-muted-foreground"><span>{pattern.name}</span><span className="shrink-0 tabular-nums">{Number(pattern.estimatedHours).toFixed(1)}h</span></li>)}</ul></div>)}</div></details>
+ </section>
  {/* ── Customized Sheet Selector Header Card ── */}
  <div className="mb-6 overflow-hidden rounded-lg border border-border bg-card p-4 sm:p-5 shadow-sm">
  <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
@@ -415,7 +433,7 @@ export default function TopicsPage() {
  </div>
 
  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
- {CURATED_SHEETS.map((sheet) => {
+ {sheetOptions.map((sheet) => {
  const isSelectedView = sheet.id === viewedSheetId;
  const isActivePlan = sheet.id === activePlanSheetId;
  const prog = sheetsProgress[sheet.id] || { done: 0, total: sheet.problemCount, pct: 0 };
@@ -898,10 +916,10 @@ export default function TopicsPage() {
  problemName={selectedProblemForModal.name}
  existingSubmission={submissions[selectedProblemForModal.name]}
  onSave={async (code, link, keyPoints) => {
- const effectiveLink = link || selectedProblemForModal.link || getCanonicalProblemLink(selectedProblemForModal.name) || "";
+ const effectiveLink = link;
  // Resolve the day first so we can pass topic metadata to GitHub
  const dayWithProb = days.find((d) => d.problems.some((p) => p.name === selectedProblemForModal.name));
- await submitCode(selectedProblemForModal.name, code, effectiveLink, keyPoints, dayWithProb?.topic, dayWithProb?.dayNumber, dayWithProb?.section, selectedProblemForModal.difficulty);
+ await submitCode(selectedProblemForModal.name, code, effectiveLink, keyPoints, dayWithProb?.topic, dayWithProb?.dayNumber, dayWithProb?.section, selectedProblemForModal.difficulty, selectedProblemForModal.platform, selectedProblemForModal.link);
  // Also update in active days if present
  if (dayWithProb) {
  void updateDay(dayWithProb.id, (d) => ({

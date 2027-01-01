@@ -11,9 +11,9 @@ export type SheetFilter =
  | "Striver's A2Z"
  | "Striver's SDE"
  | "NeetCode 150"
- | "Love Babbar 450"
  | "RisingBrains"
- | Sheet;
+ | Sheet
+ | (string & {});
 
 export interface FlatProblem {
  name: string;
@@ -69,15 +69,6 @@ function buildAllProblems(): FlatProblem[] {
  link: p.link || "",
  }));
 
- const babbarProblems: FlatProblem[] = (SHEET_PROBLEMS_MAP.love_babbar || []).map((p) => ({
- name: p.name,
- difficulty: p.difficulty,
- platform: canonicalPlatform(p.platform),
- topic: p.topic || "Love Babbar 450",
- sheet: "Love Babbar 450" as SheetFilter,
- link: p.link || "",
- }));
-
  const risingProblems: FlatProblem[] = (SHEET_PROBLEMS_MAP.rising_brains || []).map((p) => ({
  name: p.name,
  difficulty: p.difficulty,
@@ -101,7 +92,6 @@ function buildAllProblems(): FlatProblem[] {
  ...a2zProblems,
  ...sdeProblems,
  ...neetcodeProblems,
- ...babbarProblems,
  ...risingProblems,
  ...extra,
  ];

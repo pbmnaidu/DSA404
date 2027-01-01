@@ -52,7 +52,7 @@ const PAGE_GUIDES: Record<string, PageGuideInfo> = {
  title: "Curated Problem Library (all available questions)",
  badge: "Multi-Sheet Hub",
  description:
- "A searchable library combining Striver's A2Z, NeetCode 150, Love Babbar, and Core 404 sheets. Notice green badges indicating problems Alex has already solved.",
+ "A searchable library combining Striver's A2Z, NeetCode 150, and Core 404 sheets. Notice green badges indicating problems Alex has already solved.",
  tips: [
  "Filter by sheet (e.g. NeetCode 150 vs Core 404) or difficulty (Easy/Medium/Hard).",
  "Click the 'Code' icon next to any problem to inspect Alex's verified C++ & Python solutions.",

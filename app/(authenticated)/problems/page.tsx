@@ -20,9 +20,14 @@ import { ExternalLink, Search, X, ArrowUpDown, Filter, ChevronLeft, ChevronRight
 import { cn } from "@/lib/utils";
 import type { Difficulty } from "@/lib/types";
 import { useProblemCompletions } from "@/hooks/useProblemCompletions";
+import { useSettings } from "@/hooks/useSettings";
+import { useCustomSheets } from "@/hooks/useCustomSheets";
 import { CodeModal } from "@/components/CodeModal";
 import type { CodeSubmission } from "@/lib/db";
-import { getChatGPTAiPromptUrl } from "@/lib/aiTutorPrompt";
+import { AiTutorLink } from "@/components/AiTutorLink";
+import { problemResourceLabel } from "@/lib/resource-label";
+import { WorkspaceLinks } from "@/components/WorkspaceLinks";
+import { recordUxEvent } from "@/lib/ux-events";
 import { LegalDisclaimerModal } from "@/components/LegalDisclaimerModal";
 import { Scale } from "lucide-react";
 
@@ -52,9 +57,9 @@ export type SheetFilter =
  | "Striver's A2Z"
  | "Striver's SDE"
  | "NeetCode 150"
- | "Love Babbar 450"
  | "RisingBrains"
- | "Practice 404 Sheet";
+ | "Practice 404 Sheet"
+ | (string & {});
 
 export type StatusFilter =
  | "All"
@@ -80,7 +85,6 @@ const SHEET_FILTERS: SheetFilter[] = [
  "Striver's A2Z",
  "Striver's SDE",
  "NeetCode 150",
- "Love Babbar 450",
  "RisingBrains",
  "Practice 404 Sheet",
 ];
@@ -148,7 +152,6 @@ const SHEET_META: Record<SheetFilter, { color: string; bg: string }> = {
  "Striver's A2Z": { color: "text-destructive", bg: "bg-muted" },
  "Striver's SDE": { color: "text-warning", bg: "bg-muted" },
  "NeetCode 150": { color: "text-success", bg: "bg-muted" },
- "Love Babbar 450": { color: "text-primary", bg: "bg-muted" },
  "RisingBrains": { color: "text-info", bg: "bg-muted" },
  "Practice 404 Sheet": { color: "text-[#00B8A3]", bg: "bg-[#00B8A3]/10" },
 };
@@ -166,7 +169,7 @@ interface FlatProblem {
  gfgLink?: string;
 }
 
-const ALL_PROBLEMS: FlatProblem[] = GLOBAL_PROBLEMS.map((p, idx) => ({
+const BUILTIN_PROBLEMS: FlatProblem[] = GLOBAL_PROBLEMS.map((p, idx) => ({
  id: idx + 1,
  name: p.name,
  difficulty: p.difficulty,
@@ -193,8 +196,7 @@ function youtubeSearchUrl(problemName: string, sheet?: SheetFilter) {
  channel = "takeUforward";
  } else if (sheet === "NeetCode 150") {
  channel = "NeetCode";
- } else if (sheet === "Love Babbar 450") {
- channel = "Love Babbar CodeHelp";
+
  } else if (sheet === "RisingBrains") {
  channel = "RisingBrains";
  }
@@ -218,6 +220,7 @@ function ProblemItem({
  onSaveCode: (code: string, link: string, keyPoints?: string) => Promise<void>;
  onDeleteCode?: () => Promise<void>;
 }) {
+ const { userId } = useSettings();
  const diff = DIFF_META[problem.difficulty] ?? {
  label: problem.difficulty || "Medium",
  color: "text-primary dark:text-primary",
@@ -288,9 +291,9 @@ function ProblemItem({
  <DropdownMenuContent align="start" className="w-56 rounded-lg border border-border bg-card p-1 shadow-sm">
  {problem.link && (
  <DropdownMenuItem asChild>
- <a href={problem.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+ <a href={problem.link} onClick={() => recordUxEvent(userId, "resource_opened")} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
  <ExternalLink className="size-3.5 text-[#FFA116]" />
- <span>LeetCode Problem Page</span>
+ <span>{problemResourceLabel(problem.link)}</span>
  </a>
  </DropdownMenuItem>
  )}
@@ -298,7 +301,7 @@ function ProblemItem({
  <DropdownMenuItem asChild>
  <a href={problem.gfgLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
  <ExternalLink className="size-3.5 text-[#2F8D46]" />
- <span>GeeksforGeeks Page</span>
+ <span>{problem.gfgLink.includes("duckduckgo.com") ? "Search GeeksforGeeks" : "GeeksforGeeks Resource"}</span>
  </a>
  </DropdownMenuItem>
  )}
@@ -306,7 +309,7 @@ function ProblemItem({
  <DropdownMenuItem asChild>
  <a href={'https://duckduckgo.com/?q=' + encodeURIComponent('!ducky site:takeuforward.org ' + problem.name)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
  <ExternalLink className="size-3.5 text-[#F87171]" />
- <span>takeUforward Page</span>
+ <span>Search takeUforward</span>
  </a>
  </DropdownMenuItem>
  ) : null}
@@ -314,7 +317,7 @@ function ProblemItem({
  <DropdownMenuItem asChild>
  <a href={'https://duckduckgo.com/?q=' + encodeURIComponent('!ducky site:neetcode.io ' + problem.name)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
  <ExternalLink className="size-3.5 text-[#60A5FA]" />
- <span>NeetCode Page</span>
+ <span>Search NeetCode</span>
  </a>
  </DropdownMenuItem>
  ) : null}
@@ -335,15 +338,7 @@ function ProblemItem({
  </DropdownMenu>
 
  <div className="flex items-center gap-2">
- <a
- href={getChatGPTAiPromptUrl(problem.name)}
- target="_blank"
- rel="noreferrer"
- className="flex items-center gap-1.5 rounded-lg border border-border bg-muted px-2.5 py-1.5 text-xs font-semibold text-success transition-colors hover:bg-muted"
- >
- <Sparkles className="size-3.5" />
- <span>AI Tutor</span>
- </a>
+ <AiTutorLink problemName={problem.name} />
 
  <button
  type="button"
@@ -377,6 +372,16 @@ function ProblemItem({
 // ─── Main page ───────────────────────────────────────────────────────────────
 
 export default function ProblemsPage() {
+ const { userId } = useSettings();
+ const customSheets = useCustomSheets(userId);
+ const ALL_PROBLEMS = useMemo<FlatProblem[]>(() => [
+   ...BUILTIN_PROBLEMS,
+   ...customSheets.flatMap((sheet, si) => sheet.problems.map((p, pi) => ({
+     id: BUILTIN_PROBLEMS.length + si * 500 + pi + 1, name: p.name,
+     difficulty: p.difficulty, platform: p.platform as Platform,
+     topic: p.topic || "General", sheet: sheet.id, link: p.link,
+   }))),
+ ], [customSheets]);
  const router = useRouter();
  const pathname = usePathname();
  const searchParams = useSearchParams();
@@ -392,7 +397,7 @@ export default function ProblemsPage() {
  const paramSort = (searchParams.get("sort") as SortOption) || "Default Order";
  const paramQuery = searchParams.get("q") || "";
 
- const [pageSize, setPageSize] = useState<number>(10);
+ const [pageSize, setPageSize] = useState<number>(20);
  const [initialJumpDone, setInitialJumpDone] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
 
@@ -405,7 +410,7 @@ export default function ProblemsPage() {
  }
  });
  return ["All", ...Array.from(set).sort()];
- }, [paramSheet]);
+ }, [paramSheet, ALL_PROBLEMS]);
 
  // Update URL helper via Next.js router
  const updateUrl = useCallback(
@@ -465,7 +470,7 @@ export default function ProblemsPage() {
  }
  return true;
  });
- }, [paramStatus, paramDiff, paramPlat, paramSheet, paramTopic, paramQuery, completed, submissions]);
+ }, [paramStatus, paramDiff, paramPlat, paramSheet, paramTopic, paramQuery, completed, submissions, ALL_PROBLEMS]);
 
  // Sorted dataset
  const sortedAndFiltered = useMemo(() => {
@@ -532,7 +537,7 @@ export default function ProblemsPage() {
  return sortedAndFiltered.slice(start, start + pageSize);
  }, [sortedAndFiltered, currentPage, pageSize]);
 
- const diffCounts = useMemo(() => countBy(ALL_PROBLEMS, (p) => p.difficulty), []);
+ const diffCounts = useMemo(() => countBy(ALL_PROBLEMS, (p) => p.difficulty), [ALL_PROBLEMS]);
  const totalDone = completed.size;
  const filteredDone = useMemo(
  () => sortedAndFiltered.filter((p) => completed.has(p.name)).length,
@@ -569,6 +574,7 @@ export default function ProblemsPage() {
  <div className="mx-auto max-w-[1400px] px-4 md:px-8">
  
  {/* ── EDITORIAL HEADER ── */}
+ <WorkspaceLinks links={[{ href: "/topics", label: "Topics" }, { href: "/custom-sheets", label: "Custom sheets" }, { href: "/coverage", label: "Patterns & weak areas" }]} />
  <header className="mb-12 border-b border-border pb-6">
  <div className="flex items-center gap-3 text-primary font-semibold text-sm tracking-widest uppercase mb-3">
  <Code2 className="size-4" />
@@ -667,6 +673,7 @@ export default function ProblemsPage() {
  {SHEET_FILTERS.map((sf) => (
  <option key={sf} value={sf}>{sf}</option>
  ))}
+ {customSheets.map(s => <option key={s.id} value={s.id}>{s.name} (Custom)</option>)}
  </select>
  </div>
 
@@ -776,7 +783,7 @@ export default function ProblemsPage() {
  problem={p}
  done={completed.has(p.name)}
  submission={submissions[p.name]}
- onSaveCode={async (code, link, kp) => await submitCode(p.name, code, link || p.link, kp)}
+ onSaveCode={async (code, link, kp) => await submitCode(p.name, code, link, kp, p.topic, undefined, undefined, p.difficulty, p.platform, p.link)}
  onDeleteCode={async () => await removeCode(p.name)}
  />
  ))}

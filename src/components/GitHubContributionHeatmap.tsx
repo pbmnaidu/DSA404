@@ -57,11 +57,12 @@ export function GitHubContributionHeatmap({
 }: GitHubContributionHeatmapProps) {
  const [imgError, setImgError] = useState(false);
  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => { setImgError(false); setLoading(true); }, [username]);
 
  const cleanUser = extractGitHubUsername(username);
- if (!cleanUser) return null;
 
- const chartUrl = `https://ghchart.rshah.org/${accentColor}/${encodeURIComponent(cleanUser)}`;
+ const chartUrl = `https://ghchart.rshah.org/${accentColor}/${encodeURIComponent(cleanUser)}${attempt ? `?retry=${attempt}` : ""}`;
  const profileUrl = `https://github.com/${encodeURIComponent(cleanUser)}`;
 
  const scrollRef = useRef<HTMLDivElement>(null);
@@ -70,6 +71,7 @@ export function GitHubContributionHeatmap({
       scrollRef.current.scrollLeft = scrollRef.current.scrollWidth;
     }
   }, [loading]);
+ if (!cleanUser) return null;
   return (
  <section className={`rounded-lg border border-border bg-card p-5 sm:p-6 shadow-sm overflow-hidden ${className}`}>
  {/* Header */}
@@ -112,8 +114,11 @@ export function GitHubContributionHeatmap({
  <div className="rounded-lg border border-border bg-muted p-6 text-center space-y-2">
  <AlertCircle className="size-6 text-foreground mx-auto" />
  <p className="text-xs text-foreground">
- Could not render contribution chart for <strong className="text-foreground">@{cleanUser}</strong>.
+ Chart rendering failed for <strong className="text-foreground">@{cleanUser}</strong>. Activity sync may still have succeeded.
  </p>
+ <button type="button" className="rounded-md border border-border px-3 py-2 text-xs font-semibold" onClick={() => { setAttempt(a => a + 1); setImgError(false); setLoading(true); }}>Retry chart</button>
+ <p className="text-xs text-muted-foreground">Check the GitHub handle in your profile if the problem continues.</p>
+ <a href="/profile#github-handle" className="block text-xs font-semibold text-primary underline">Edit connected handle</a>
  <a
  href={profileUrl}
  target="_blank"

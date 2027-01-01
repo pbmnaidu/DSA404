@@ -152,17 +152,19 @@ export function useProblemCompletions() {
  section?: string,
  difficulty?: string,
  platform?: string,
+ problemLink?: string,
  ) => {
  if (!user) return;
  const currentUid = user.uid || user.id || null;
  if (!currentUid) return;
 
- const effectiveLink = link.trim() || getCanonicalProblemLink(name) || "";
+ const effectiveLink = problemLink || getCanonicalProblemLink(name) || "";
  const effectivePlatform = platform?.trim() || "Unknown";
 
  const sub: CodeSubmission = {
  code,
- link: effectiveLink,
+ link: link.trim(),
+ submissionLink: link.trim(),
  platform: effectivePlatform,
  ...(keyPoints ? { keyPoints } : {}),
  submittedAt: new Date().toISOString(),
@@ -195,7 +197,7 @@ export function useProblemCompletions() {
  difficulty: difficulty || "Unknown",
  link: effectiveLink,
  code: sub.code,
- submissionLink: sub.link,
+ submissionLink: link.trim(),
  keyPoints: sub.keyPoints,
  topic,
  section,

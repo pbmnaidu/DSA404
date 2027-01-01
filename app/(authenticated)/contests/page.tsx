@@ -20,7 +20,7 @@ export default function ContestsPage() {
             <h1 className="text-2xl md:text-3xl font-display font-black tracking-tight text-foreground">Global Contests</h1>
           </div>
           <p className="text-sm text-foreground max-w-xl">
-            Live, upcoming, and past coding competitions from LeetCode, Codeforces, CodeChef, and GeeksforGeeks. Build real-world problem-solving speed.
+            Browse contest feeds and track attendance. Linked-account tracking depends on platform support.
           </p>
         </div>
       </div>

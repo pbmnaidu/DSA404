@@ -246,7 +246,7 @@ export default function MessagesPage() {
                 <Megaphone className="size-5" />
               </span>
               <h1 className="font-display text-2xl md:text-3xl font-black tracking-tight text-foreground">
-                Messages & Alerts
+                Announcements & Feedback
               </h1>
             </div>
             <p className="text-sm text-foreground max-w-xl">

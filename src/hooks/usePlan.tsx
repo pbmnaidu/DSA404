@@ -94,7 +94,13 @@ export function PlanProvider({
  setLoading(true);
  setError(null);
  try {
- const { days: d, meta, sheetId } = await db.loadPlan(userId);
+ let loaded = await db.loadPlan(userId);
+ // Preserve the retired plan as a snapshot before moving to the default sheet.
+ if (loaded.sheetId === "love_babbar") {
+   await db.switchUserSheet(userId, "core404", loaded.meta.startDate);
+   loaded = await db.loadPlan(userId);
+ }
+ const { days: d, meta, sheetId } = loaded;
  const sDate = meta.startDate || (d[0]?.date) || startDateRef.current || START_DATE;
 
  // Auto-heal missing or invalid dates or misaligned Sundays/weekdays
@@ -157,6 +163,7 @@ export function PlanProvider({
  });
  } catch (e) {
  fail(e);
+ throw e;
  } finally {
  setLoading(false);
  }

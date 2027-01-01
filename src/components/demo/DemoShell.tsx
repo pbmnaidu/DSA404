@@ -337,7 +337,7 @@ function TodayPanel() {
 }
 
 function ProblemsPanel() {
- const sheets = ["All Sheets", "Core 404", "Striver A2Z", "Striver SDE", "NeetCode 150", "Love Babbar", "RisingBrains"];
+ const sheets = ["All Sheets", "Core 404", "Striver A2Z", "Striver SDE", "NeetCode 150", "RisingBrains"];
  const platforms = ["All", "LeetCode", "GeeksforGeeks", "CodeChef", "HackerRank"];
  const [activeSheet, setActiveSheet] = useState("All Sheets");
  const [active, setActive] = useState("All");
@@ -421,11 +421,11 @@ function TopicsPanel() {
  <span>📚 Active Sheet: Core 404 DSA Roadmap</span>
  </span>
  <p className="text-[11px] text-foreground mt-0.5">
- Switch between Striver A2Z, Striver SDE, NeetCode 150, Love Babbar 450, RisingBrains &amp; Core 404
+ Switch between Striver A2Z, Striver SDE, NeetCode 150, RisingBrains &amp; Core 404
  </p>
  </div>
  <div className="flex flex-wrap gap-1">
- {["Core 404", "Striver A2Z", "NeetCode 150", "Love Babbar"].map((s, idx) => (
+ {["Core 404", "Striver A2Z", "NeetCode 150"].map((s, idx) => (
  <span
  key={s}
  className={cn(
@@ -1153,7 +1153,6 @@ function SettingsPanel() {
  { id: "striver_a2z", name: "Striver's A2Z Sheet", problems: "402 Qs", topics: "16 Steps", tag: "takeUforward" },
  { id: "striver_sde", name: "Striver's SDE Sheet", problems: "183 Qs", topics: "26 Topics", tag: "takeUforward" },
  { id: "neetcode150", name: "NeetCode 150", problems: "150 Qs", topics: "18 Topics", tag: "NeetCode" },
- { id: "love_babbar", name: "Love Babbar 450", problems: "171 Qs", topics: "15 Topics", tag: "CodeHelp" },
  { id: "rising_brains", name: "RisingBrains Sheet", problems: "97 Qs", topics: "11 Patterns", tag: "RisingBrains" },
  ].map((sh) => {
  const isActive = selectedDemoSheet === sh.id;
